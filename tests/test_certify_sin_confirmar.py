@@ -56,3 +56,12 @@ def test_flaky_triado_con_manifiesto_completo_sigue_apto():
     verdicts = [{"category": "flaky", "requires_approval": False}]
     m = {"total": 3, "passed": 2, "failed": 0, "flaky": 1, "complete": True}
     assert compute_verdict(verdicts, confidence="high", manifest=m) == "apto"
+
+
+def test_no_green_when_everything_skipped_even_for_legacy_manifest():
+    from src.ingest.summary import summarize
+    summary = summarize("junit", b'<testsuite tests="1" skipped="1"><testcase><skipped/></testcase></testsuite>')
+    assert not summary.complete
+    for confidence in ("low", "medium", "high"):
+        for bad in (dict(total=1, skipped=1), dict(total=2, passed=1), dict(total=0)):
+            assert compute_verdict([], confidence=confidence, manifest={**bad, "complete": True}) == "sin_confirmar"

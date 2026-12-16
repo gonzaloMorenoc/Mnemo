@@ -196,7 +196,7 @@ def test_exact_signature_match_survives_centroid_drift(repo, org):
                                           embedding=_emb_two(0, 0.5, i, 1.0))])
 
     # 3) Re-ingerir la MISMA firma que F con un embedding disimilar a su centroide.
-    rec_f2 = FailureRecord(test_name="t2", error_type="TargetException",
+    rec_f2 = FailureRecord(test_name="t", error_type="TargetException",
                            message="TargetException drift sentinel", trace="at T.java:99",
                            project="proj-b", source="allure")
     assert fingerprint(rec_f2) == sig_f  # misma firma que F

@@ -171,6 +171,7 @@ class RootCauseResponse(BaseModel):
 
 
 class CiWebhookResponse(BaseModel):
+    pending_parts: int = 0
     run_id: str
     ingested: int
     known: int

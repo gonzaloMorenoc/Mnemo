@@ -24,4 +24,6 @@ class CiRunArtifact(BaseModel):
     source: Literal["allure", "junit", "testng", "cucumber",
                     "playwright", "cypress", "robot"] = "playwright"
     run_uid: Optional[str] = Field(default=None, max_length=200)
+    part_index: int = Field(default=1, ge=1, le=256)
+    part_count: int = Field(default=1, ge=1, le=256)
     tests: List[CiTestResult] = Field(max_length=10_000)

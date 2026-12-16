@@ -11,23 +11,22 @@ from typing import Any, Dict, Optional
 
 from src.certify.share import share_blob
 from src.certify.signing import canonical_json, key_id, sign
-from src.continuity.index import compute_index, list_projects
-from src.continuity.manifest import compute_deposit
+from src.continuity.index import list_projects
+from src.continuity.manifest import compute_deposit, read_snapshot
 
-# v2: además de los recuentos, firma la HUELLA de lo depositado (contenido) y quién
-# se va y quién llega. Las actas v1 siguen verificando: la firma es sobre su JSON.
-SCHEMA = "mnemo.traspaso.v2"
+# v3 incorpora dominio, familia, decisión vigente y ejecuciones del proyecto.
+SCHEMA = "mnemo.traspaso.v3"
 
 
 class ContinuityService:
     def __init__(self, *, repo, private_key: str, public_key: str, mnemo_version: str,
-                 index_fn=compute_index, projects_fn=list_projects,
+                 snapshot_fn=read_snapshot, projects_fn=list_projects,
                  deposit_fn=compute_deposit):
         self.repo = repo                 # ContinuityRepository
         self._private_key = private_key
         self._public_key = public_key
         self._mnemo_version = mnemo_version
-        self._index_fn = index_fn        # inyectables: los unit tests no tocan la BD
+        self._snapshot_fn = snapshot_fn        # inyectables: los unit tests no tocan la BD
         self._projects_fn = projects_fn
         self._deposit_fn = deposit_fn
 
@@ -43,10 +42,8 @@ class ContinuityService:
             raise PermissionError("emitir un acta de traspaso requiere rol owner/admin")
         if project not in self._projects_fn(user_id=user_id, org_id=org_id):
             raise ValueError("proyecto no encontrado en esta organización")
-        idx = self._index_fn(user_id=user_id, org_id=org_id, project=project)
-        # La huella del CONTENIDO: si mañana se borra o cambia un solo elemento, la
-        # que Mnemo recalcula ya no coincide con la firmada (ver latest_handover).
-        contenido = self._deposit_fn(user_id=user_id, org_id=org_id, project=project)
+        params = dict(user_id=user_id, org_id=org_id, project=project)
+        idx, contenido = self._snapshot_fn(**params)
         # El desglose entero viaja dentro: el acta es RECALCULABLE. Quien tenga los
         # datos puede reproducir el número, y los pesos van con ella para que dos
         # actas emitidas con pesos distintos sigan siendo comparables.
@@ -87,6 +84,7 @@ class ContinuityService:
         firmado = canonical.get("contenido")
         if not firmado:
             return None
-        actual = self._deposit_fn(user_id=user_id, org_id=org_id, project=project) or {}
+        options = {"legacy": True} if canonical.get("schema") == "mnemo.traspaso.v2" else {}
+        actual = self._deposit_fn(user_id=user_id, org_id=org_id, project=project, **options) or {}
         return {"intacto": actual.get("sha256") == firmado.get("sha256"),
                 "n_acta": firmado.get("n"), "n_actual": actual.get("n")}

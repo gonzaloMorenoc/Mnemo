@@ -8,7 +8,7 @@ from src.memory.visibility import repo_is_private
 logger = logging.getLogger(__name__)
 
 _CONCLUSION = {"no-apto": "failure", "apto-con-reservas": "neutral", "apto": "success",
-               "sin_confirmar": "neutral"}
+               "sin_confirmar": "failure"}
 _CATEGORIES = ("real", "flaky", "maintenance", "infra", "unknown")
 _MOTIVO = {
     "no-apto": "El motor evaluó: defecto real sin precedente de alta confianza o ítems pendientes de aprobación (Nivel 2).",

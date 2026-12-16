@@ -329,3 +329,25 @@ def test_si_el_servicio_no_esta_disponible_el_webhook_no_falla(monkeypatch):
     """Multi-tenant sin configurar: el getter estricto daría 503 dentro de la tarea."""
     client = make_client(_ok_service(), monkeypatch)
     assert _post_webhook(client).status_code == 200
+
+
+def test_webhook_waits_for_all_parts(monkeypatch):
+    service = _ok_service()
+    service.ingest_artifact.return_value["pending_parts"] = 1
+    client = make_client(service, monkeypatch)
+    body = _body()
+    with patch.object(api_v2, "_post_ingest_pipeline") as pipeline:
+        resp = client.post("/v2/ci/webhook", content=body,
+                           headers={"X-Hub-Signature-256": _sign(body)})
+        assert resp.status_code == 200 and resp.json()["pending_parts"] == 1
+        pipeline.assert_not_called()
+
+
+def test_webhook_conflicting_delivery(monkeypatch):
+    from src.ci.parts import DeliveryConflict
+    service = _ok_service()
+    service.ingest_artifact.side_effect = DeliveryConflict("conflicto")
+    body = _body()
+    response = make_client(service, monkeypatch).post(
+        "/v2/ci/webhook", content=body, headers={"X-Hub-Signature-256": _sign(body)})
+    assert response.status_code == 409

@@ -1,0 +1,25 @@
+name: Playwright reporter CI
+on:
+  pull_request:
+    paths: ["packages/mnemo-playwright-reporter/**", ".github/workflows/reporter-ci.yml"]
+  push:
+    branches: [main, master]
+    paths: ["packages/mnemo-playwright-reporter/**", ".github/workflows/reporter-ci.yml"]
+
+jobs:
+  reporter:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: packages/mnemo-playwright-reporter
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v5
+        with:
+          node-version-file: frontend/.nvmrc
+          cache: npm
+          cache-dependency-path: packages/mnemo-playwright-reporter/package-lock.json
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - run: npm run build
+      - run: npm test

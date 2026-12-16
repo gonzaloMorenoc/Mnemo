@@ -75,7 +75,7 @@ QA_WORK = [
     ("patch", "/v2/knowledge/k1", {"json": {"org_id": ORG, "title": "nuevo"}}),
     ("delete", f"/v2/knowledge/k1?org_id={ORG}", {}),
     ("post", "/v2/test-plan/generate", {"data": {"org_id": ORG, "hu_text": "Como usuario…"}}),
-    ("post", "/v2/test-plan/export/xray", {"json": {"org_id": ORG, "plan": {"cases": []}}}),
+    ("post", "/v2/test-plan/export/xray", {"json": {"org_id": ORG, "plan": {"origin_org_id": ORG, "cases": []}}}),
     ("post", "/v2/automation/generate", {"json": {"org_id": ORG, "case": {"title": "x"},
                                                   "style_sample": "test()"}}),
     ("post", "/v2/repo/index", {"json": {"org_id": ORG}}),

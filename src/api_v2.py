@@ -39,7 +39,7 @@ from src.config import (CI_MAX_BODY_BYTES, CI_SERVICE_ORG_ID, CI_SERVICE_USER_ID
                         MNEMO_VERSION, multi_tenant_enabled)
 from src.actions.ai_repair import AIRepairActuator
 from src.actions.quarantine import QuarantineActuator
-from src.actions.repository import ActionRepository
+from src.actions.repository import ActionRepository, StaleTriageError
 from src.actions.selfheal.selfheal import SelfHealActuator
 from src.actions.service import ActionService
 from src.actions.ticket import TicketActuator
@@ -56,6 +56,7 @@ from src.ci.models import CiRunArtifact
 from src.ci.webhook_auth import verify_signature
 from src.defects.ingestion_service import IngestionService
 from src.defects.repository import AssuranceRepository
+from src.ci.parts import DeliveryConflict
 from src.assurance.narrator import LLMNarrator, Narrator
 from src.llm.factory import get_llm_provider, llm_status, resolved_model_name
 from src.llm.org_policy import bind_llm_org, bind_llm_org_of, external_llm_allowed
@@ -908,6 +909,8 @@ def _process_ci_artifact(artifact: CiRunArtifact) -> CiWebhookResponse:
     service = get_ci_ingestion_service()
     try:
         result = service.ingest_artifact(user_id=CI_SERVICE_USER_ID, artifact=artifact)
+    except DeliveryConflict as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
     except PermissionError as exc:
         raise HTTPException(status_code=403, detail=str(exc)) from exc
     except ValueError as exc:
@@ -917,7 +920,7 @@ def _process_ci_artifact(artifact: CiRunArtifact) -> CiWebhookResponse:
     triage_summary = None
     verdict = None
     gate = None
-    if _pipeline_pending(CI_SERVICE_USER_ID, result):
+    if not result.get("pending_parts") and _pipeline_pending(CI_SERVICE_USER_ID, result):
         triage_summary, verdict, gate = _post_ingest_pipeline(
             CI_SERVICE_USER_ID, result["run_id"])
     return CiWebhookResponse(**result, triage=triage_summary, verdict=verdict, gate=gate,
@@ -963,7 +966,7 @@ async def ci_webhook(request: Request, background: BackgroundTasks) -> CiWebhook
     if artifact.org_id != CI_SERVICE_ORG_ID:
         raise HTTPException(status_code=403, detail="org_id not allowed for this CI account")
     resp = await run_in_threadpool(_process_ci_artifact, artifact)
-    if not resp.deduplicated:
+    if not resp.deduplicated and not resp.pending_parts:
         # Después de responder al CI: la generación llama al LLM y no debe entrar en
         # el tiempo de respuesta del webhook.
         background.add_task(_propose_knowledge_after_ingest,
@@ -1524,6 +1527,8 @@ def propose_actions_v2(
     bind_llm_org_of("test_runs", run_id)
     try:
         return ProposeActionsResponse(**service.propose_actions(user_id=user.user_id, run_id=run_id))
+    except StaleTriageError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
     except psycopg.Error as exc:
         raise HTTPException(status_code=502, detail="Database error") from exc
 
@@ -2235,7 +2240,7 @@ async def generate_test_plan_v2(
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 
-    return {"plan": result, "citations": result.get("citations", [])}
+    return {"plan": {**result, "origin_org_id": org_id}, "citations": result.get("citations", [])}
 
 
 @router.post("/test-plan/export/xray")
@@ -2251,6 +2256,8 @@ def export_xray_v2(
     internal get_raw() call that skips membership checks.
     """
     enforce(access, user.user_id, Capability.QA_WORK, org_id=body.org_id)
+    if body.plan.get("origin_org_id") != body.org_id:
+        raise HTTPException(status_code=403, detail="Regenera el plan en la organización de destino")
     try:
         config = XrayConfig()
         creds = config.get(user_id=user.user_id, org_id=body.org_id)

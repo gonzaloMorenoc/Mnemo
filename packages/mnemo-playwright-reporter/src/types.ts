@@ -19,6 +19,8 @@ export interface CiRunArtifact {
   source: string;
   /** Idempotencia: el backend deduplica por (org_id, run_uid). null = sin dedup. */
   run_uid?: string | null;
+  part_index?: number;
+  part_count?: number;
   tests: CiTestResult[];
 }
 

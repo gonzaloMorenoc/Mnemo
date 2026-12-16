@@ -51,6 +51,11 @@ def _count_families_as(user_id, org_id):
             # La migración 999 cierra la Data API: authenticated ya no tiene grants. Para
             # seguir probando las POLÍTICAS (defensa en profundidad) se conceden dentro de
             # la transacción y se deshacen con el rollback: nada queda concedido.
+            # Solo dentro de esta transacción de prueba. is_org_member lee
+            # la identidad de auth.uid() y dos columnas de memberships.
+            cur.execute("grant usage on schema auth to authenticated")
+            cur.execute("grant execute on function auth.uid() to authenticated")
+            cur.execute("grant select (org_id, user_id) on public.memberships to authenticated")
             cur.execute("grant select on public.defect_families to authenticated")
             cur.execute("grant execute on function public.is_org_member(uuid) to authenticated")
             cur.execute("set local role authenticated")

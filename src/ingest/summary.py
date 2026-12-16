@@ -1,7 +1,7 @@
 """Resumen de ejecución (manifiesto) por formato de reporte: total/passed/failed/
 skipped/flaky. Independiente de la extracción de fallos (los parsers de src/ingest/*
-siguen sacando solo los FailureRecord). `complete = total > 0`: el acta atesta el
-artefacto tal como se subió; la completitud real del run la cierra la aprobación humana.
+siguen sacando solo los FailureRecord). La completitud exige contadores
+coherentes y al menos una prueba ejecutada.
 """
 import json
 from dataclasses import dataclass
@@ -39,8 +39,11 @@ def _summarize_junit(data: bytes) -> RunSummary:
         total = sum(int_attr(s, "tests") for s in suites)
         failed = sum(int_attr(s, "failures") + int_attr(s, "errors") for s in suites)
         skipped = sum(int_attr(s, "skipped") for s in suites)
+    # Algunos productores omiten los agregados opcionales de la raíz.
+    skipped = max(skipped, sum(case.find("{*}skipped") is not None
+                               for case in root.iter() if case.tag.split("}")[-1] == "testcase"))
     passed = max(total - failed - skipped, 0)
-    return RunSummary(total, passed, failed, skipped, complete=total > 0, source_format="junit")
+    return RunSummary(total, passed, failed, skipped, source_format="junit")
 
 
 def _summarize_testng(data: bytes) -> RunSummary:
@@ -50,7 +53,7 @@ def _summarize_testng(data: bytes) -> RunSummary:
     # `skipped` cuadra con el `total` de la cabecera (que excluye 'ignored').
     skipped = int_attr(root, "skipped")
     passed = int_attr(root, "passed")
-    return RunSummary(total, passed, failed, skipped, complete=total > 0, source_format="testng")
+    return RunSummary(total, passed, failed, skipped, source_format="testng")
 
 
 def _summarize_robot(data: bytes) -> RunSummary:
@@ -63,7 +66,7 @@ def _summarize_robot(data: bytes) -> RunSummary:
             best = (p, f, s)
     p, f, s = best or (0, 0, 0)
     total = p + f + s
-    return RunSummary(total, p, f, s, complete=total > 0, source_format="robot")
+    return RunSummary(total, p, f, s, source_format="robot")
 
 
 def _summarize_cypress(data: bytes) -> RunSummary:
@@ -73,7 +76,7 @@ def _summarize_cypress(data: bytes) -> RunSummary:
     passed = int(stats.get("passes") or 0)
     failed = int(stats.get("failures") or 0)
     skipped = int(stats.get("pending") or 0) + int(stats.get("skipped") or 0)
-    return RunSummary(total, passed, failed, skipped, complete=total > 0, source_format="cypress")
+    return RunSummary(total, passed, failed, skipped, source_format="cypress")
 
 
 def _summarize_playwright(data: bytes) -> RunSummary:
@@ -84,7 +87,7 @@ def _summarize_playwright(data: bytes) -> RunSummary:
     flaky = int(stats.get("flaky") or 0)
     skipped = int(stats.get("skipped") or 0)
     total = passed + failed + flaky + skipped
-    return RunSummary(total, passed, failed, skipped, flaky=flaky, complete=total > 0,
+    return RunSummary(total, passed, failed, skipped, flaky=flaky,
                       source_format="playwright")
 
 
@@ -98,7 +101,7 @@ def _summarize_allure(data: bytes) -> RunSummary:
 
     total = len(items)
     return RunSummary(total, n("passed"), n("failed", "broken"), n("skipped"),
-                      complete=total > 0, source_format="allure")
+                      source_format="allure")
 
 
 def _summarize_cucumber(data: bytes) -> RunSummary:
@@ -122,7 +125,7 @@ def _summarize_cucumber(data: bytes) -> RunSummary:
             else:
                 skipped += 1
     total = passed + failed + skipped
-    return RunSummary(total, passed, failed, skipped, complete=total > 0, source_format="cucumber")
+    return RunSummary(total, passed, failed, skipped, source_format="cucumber")
 
 
 _SUMMARIZERS = {
@@ -132,6 +135,12 @@ _SUMMARIZERS = {
 }
 
 
+def valid_counts(total, passed, failed, skipped=0, flaky=0) -> bool:
+    """Incluye los reintentos recuperados entre las pruebas ejecutadas."""
+    return (all(type(n) is int and n >= 0 for n in (total, passed, failed, skipped, flaky))
+            and total == passed + failed + skipped + flaky and total > skipped)
+
+
 def summarize(source: str, data: bytes) -> Optional[RunSummary]:
     """RunSummary del reporte, o None si el formato no se soporta o el parseo falla
     (→ el manifiesto queda ausente → el veredicto será sin_confirmar)."""
@@ -139,7 +148,10 @@ def summarize(source: str, data: bytes) -> Optional[RunSummary]:
     if fn is None:
         return None
     try:
-        return fn(data)
+        summary = fn(data)
+        summary.complete = valid_counts(summary.total, summary.passed, summary.failed,
+                                        summary.skipped, summary.flaky)
+        return summary
     except (ParseError, DefusedXmlException, json.JSONDecodeError, ValueError, KeyError,
             TypeError, AttributeError):
         return None

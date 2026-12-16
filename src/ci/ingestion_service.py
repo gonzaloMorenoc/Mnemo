@@ -21,6 +21,8 @@ class CiIngestionService:
         resultados por test + snapshots DOM, en una sola transacción. Idempotente por run_uid.
         Nota: la idempotencia (dedup por run_uid) solo se activa si el reporter emite run_uid;
         si es None, solo aplica atomicidad (retrocompatible)."""
+        if artifact.part_index > artifact.part_count or (artifact.part_count > 1 and not artifact.run_uid):
+            raise ValueError("Partición inválida o sin run_uid común")
         # Membresía ANTES de embeber (03-técnica E9); la definitiva sigue en la transacción.
         if not self.repo.is_member(user_id=user_id, org_id=artifact.org_id):
             raise PermissionError("user is not a member of the organization")
@@ -48,9 +50,10 @@ class CiIngestionService:
         total = len(artifact.tests)
         manifest = {
             "total": total, "passed": counts["pass"], "failed": counts["fail"],
-            "skipped": counts["skipped"], "flaky": counts["flaky"], "complete": total > 0,
+            "skipped": counts["skipped"], "flaky": counts["flaky"], "complete": total > counts["skipped"],
             "source_format": artifact.source,
-            "artifact_sha256": hashlib.sha256(artifact.model_dump_json().encode()).hexdigest(),
+            "artifact_sha256": hashlib.sha256(artifact.model_dump_json(
+                exclude={"part_index", "part_count"}).encode()).hexdigest(),
             "commit_sha": artifact.commit_sha,
         }
 
@@ -58,4 +61,5 @@ class CiIngestionService:
             user_id=user_id, org_id=artifact.org_id, project=artifact.project,
             source=artifact.source, commit_sha=artifact.commit_sha, run_uid=artifact.run_uid,
             items=items, results=results, snapshots=snapshots, manifest=manifest,
+            part_index=artifact.part_index, part_count=artifact.part_count,
         )

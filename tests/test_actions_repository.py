@@ -94,11 +94,19 @@ def test_save_approve_materialize_roundtrip(repo, arepo, org):
     assert arepo.approve_action(user_id=u, action_id=aid) is True
     got = arepo.get_actions(user_id=u, org_id=o)[0]
     assert got["status"] == "approved" and got["approved_by"] == u and got["artifact_ref"] is None
-    # approved → materialized (con ref)
+    # approved → materializing → materialized (con ref)
+    assert arepo.mark_materializing(user_id=u, action_id=aid) is True
     assert arepo.materialize_action(user_id=u, action_id=aid,
                                     artifact_ref="https://github.com/o/r/issues/1") is True
     got = arepo.get_actions(user_id=u, org_id=o)[0]
     assert got["status"] == "materialized" and got["artifact_ref"] == "https://github.com/o/r/issues/1"
+    from src.triage.service import TriageService
+    TriageService(repo=repo).triage_run(user_id=u, run_id=run_id)
+    current = repo.get_triage_for_run(user_id=u, run_id=run_id)
+    assert len(current) == 1 and current[0]["id"] != vid
+    assert arepo.save_actions(user_id=u, org_id=o, run_id=run_id, actions=[
+        {"triage_verdict_id": current[0]["id"], "kind": "ticket", "payload": {}}]) == 0
+    assert arepo.list_actions_for_run(user_id=u, run_id=run_id) == [got]
     # materializar de nuevo → False (ya no está 'approved')
     assert arepo.materialize_action(user_id=u, action_id=aid, artifact_ref="x") is False
 
@@ -124,7 +132,7 @@ def test_save_actions_preserves_approved_on_reproposal(repo, arepo, org):
         {"triage_verdict_id": vid, "kind": "ticket", "payload": {}, "summary": "s2"}])
     all_actions = arepo.get_actions(user_id=u, org_id=o)
     assert any(a["status"] == "approved" for a in all_actions)   # preservada
-    assert any(a["status"] == "proposed" for a in all_actions)   # nueva propuesta
+    assert len(all_actions) == 1   # no duplicar la misma intención ya aprobada
 
 
 def test_save_actions_rejects_foreign_run(repo, arepo, org):
@@ -164,3 +172,26 @@ def test_get_selfheal_context_returns_error_and_doms(repo, org):
     assert ctx["file"] == "tests/co.spec.ts"
     import uuid as _uuid
     assert repo.get_selfheal_context(user_id=str(_uuid.uuid4()), failure_id=fid) is None
+
+
+def test_stale_batch_cannot_remove_current_actions(repo, arepo, org):
+    from src.actions.repository import StaleTriageError
+    from src.triage.service import TriageService
+
+    run, old, _ = _resolved_verdict(repo, org["user_id"], org["org_id"])
+    args = dict(**org, run_id=run)
+    read = dict(user_id=org["user_id"], run_id=run)
+    stale = {"triage_verdict_id": old, "kind": "ticket", "payload": {}}
+    assert arepo.save_actions(**args, actions=[stale]) == 1
+    TriageService(repo=repo).triage_run(**read)
+    new = repo.get_triage_for_run(**read)[0]["id"]
+    current = {**stale, "triage_verdict_id": new}
+    assert arepo.save_action_counts(**args, actions=[current]) == {"ticket": 1}
+    before = arepo.get_actions(**org, status="proposed")
+    assert len(before) == 1 and before[0]["triage_verdict_id"] == new
+    for batch in ([stale], [current, stale], [stale, current]):
+        with pytest.raises(StaleTriageError):
+            arepo.save_actions(**args, actions=batch)
+        assert arepo.get_actions(**org, status="proposed") == before
+    assert arepo.save_actions(**args, actions=[]) == 0
+    assert arepo.get_actions(**org, status="proposed") == before

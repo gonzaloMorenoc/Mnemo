@@ -1,4 +1,4 @@
-import type { Reporter, TestCase, TestResult } from "@playwright/test/reporter";
+import type { FullConfig, Reporter, TestCase, TestResult } from "@playwright/test/reporter";
 import { buildArtifact } from "./artifact";
 import { MnemoOptions, resolveConfig } from "./config";
 import { postArtifact } from "./post";
@@ -50,6 +50,12 @@ export function toTestResultInput(test: PwTestLike, result: PwResultLike): TestR
 }
 
 export class MnemoReporter implements Reporter {
+  private shard: FullConfig["shard"] = null;
+
+  onBegin(config: FullConfig): void {
+    this.shard = config.shard;
+  }
+
   private readonly options: MnemoOptions;
   private readonly results = new Map<string, TestResultInput>();
   private readonly seenRetry = new Map<string, number>();
@@ -86,6 +92,20 @@ export class MnemoReporter implements Reporter {
       commitSha: config.commitSha,
       runUid: config.runUid,
     };
-    await postArtifact(config, buildArtifact([...this.results.values()], meta));
+    const artifact = buildArtifact([...this.results.values()], meta);
+    const { MNEMO_PART_INDEX: index, MNEMO_PART_COUNT: count } = process.env;
+    const part = index !== undefined || count !== undefined
+      ? { current: Number(index), total: Number(count) }
+      : this.shard;
+    if (part) {
+      if (!config.runUid || !Number.isInteger(part.current) || !Number.isInteger(part.total) ||
+          part.current < 1 || part.current > part.total || part.total > 256) {
+        console.warn("[mnemo] partición inválida o sin runUid compartido; no se envía");
+        return;
+      }
+      artifact.part_index = part.current;
+      artifact.part_count = part.total;
+    }
+    await postArtifact(config, artifact);
   }
 }

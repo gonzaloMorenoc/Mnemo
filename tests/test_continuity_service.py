@@ -124,7 +124,7 @@ def _service(admin=True, projects=("checkout-suite",), deposito=_DEPOSITO):
     repo.save_act.return_value = {"id": "a1"}
     svc = ContinuityService(repo=repo, private_key=priv, public_key=pub,
                             mnemo_version="test",
-                            index_fn=lambda **kw: _IDX,
+                            snapshot_fn=lambda **kw: (_IDX, deposito),
                             projects_fn=lambda **kw: list(projects),
                             deposit_fn=lambda **kw: deposito)
     return svc, repo, pub
@@ -135,7 +135,7 @@ def test_emitir_firma_y_verifica():
     out = svc.emit_handover(user_id="u", org_id="o", project="checkout-suite",
                             created_at="2026-08-13T10:00:00Z")
     cj = out["canonical_json"]
-    assert cj["schema"] == "mnemo.traspaso.v2"
+    assert cj["schema"] == "mnemo.traspaso.v3"
     assert cj["continuity"]["score"] == 42
     assert cj["emitted_by"] == "u"
     assert sig_verify(canonical_json(cj), out["signature"], pub) is True

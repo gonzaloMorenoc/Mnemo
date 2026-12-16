@@ -8,6 +8,7 @@ from psycopg.types.json import Json
 
 from src.config import DATABASE_URL, DOM_SNAPSHOTS_KEEP_PER_TEST, MAX_SEMANTIC_DISTANCE
 from src.db.pool import get_pool
+from src.ci.parts import DeliveryConflict, merge_part
 from src.defects.centroid import update_centroid
 from src.defects.match import FamilyCandidate, decide_match
 from src.ingest.models import FailureRecord
@@ -252,7 +253,7 @@ class AssuranceRepository:
                     "    as has_cert,"
                     "  exists(select 1 from public.failures f where f.run_id = r.id)"
                     "    as has_failures,"
-                    "  exists(select 1 from public.triage_verdicts v where v.run_id = r.id)"
+                    "  exists(select 1 from public.triage_verdicts v where v.run_id = r.id and v.superseded_at is null)"
                     "    as has_verdicts"
                     " from public.test_runs r"
                     " where r.id = %s and exists (select 1 from public.memberships m"
@@ -330,11 +331,13 @@ class AssuranceRepository:
         if inserted is not None:
             return inserted["id"], None
         cur.execute(
-            "select id, summary from public.test_runs"
-            " where org_id = %s and run_uid = %s",
+            "select id, summary, project, commit_sha, source from public.test_runs"
+            " where org_id = %s and run_uid = %s for update",
             (org_id, run_uid),
         )
         existing = cur.fetchone()
+        if (existing["project"], existing["commit_sha"], existing["source"]) != (project, commit_sha, source):
+            raise DeliveryConflict("Proyecto, commit o fuente incompatibles con el run_uid")
         return existing["id"], (existing["summary"] or {})
 
     def ingest_run(
@@ -428,11 +431,12 @@ class AssuranceRepository:
         items: List[IngestItem],
         results: List[Dict[str, Any]],
         snapshots: List[Dict[str, Any]],
+        part_index: int = 1,
+        part_count: int = 1,
         manifest: Optional[Dict[str, Any]] = None,
     ) -> Dict[str, Any]:
         """Ingesta atómica de un run de CI: run + failures + familias + test_results +
-        dom_snapshots en UNA transacción. Idempotente por (org_id, run_uid): si run_uid
-        viene y ya existe, no-op devolviendo el run existente con deduplicated=True.
+        dom_snapshots en UNA transacción. Idempotente por organización, run_uid y parte.
 
         Lanza PermissionError si no es miembro; ValueError ante status/kind inválido.
         """
@@ -453,17 +457,14 @@ class AssuranceRepository:
                     cur, org_id=org_id, project=project, source=source,
                     commit_sha=commit_sha, run_uid=run_uid,
                 )
-                if existing_summary is not None:
-                    # entrega duplicada concurrente o reintento → devolver el run existente
-                    return {
-                        "run_id": str(run_id),
-                        "ingested": existing_summary.get("ingested", 0),
-                        "known": existing_summary.get("known", 0),
-                        "novel": existing_summary.get("novel", 0),
-                        "results_recorded": existing_summary.get("results_recorded", 0),
-                        "snapshots_saved": existing_summary.get("snapshots_saved", 0),
-                        "deduplicated": True,
-                    }
+                prior = existing_summary or {}
+                previous = prior.get("manifest", {})
+                if existing_summary is not None and manifest and not previous:
+                    raise DeliveryConflict("Run sin huella previa verificable")
+                if manifest:
+                    manifest = merge_part(previous, manifest, part_index, part_count)
+                if existing_summary is not None and manifest is None:
+                    return self._ci_result(run_id, prior, deduplicated=True)
 
                 counts = self._match_failures_sorted(cur, org_id=org_id, run_id=run_id,
                                                      items=items)
@@ -489,6 +490,8 @@ class AssuranceRepository:
                     "ingested": len(items), "known": known, "novel": novel,
                     "results_recorded": len(results), "snapshots_saved": len(snapshots),
                 }
+                for key in summary:
+                    summary[key] += prior.get(key, 0)
                 if manifest is not None:
                     summary["manifest"] = manifest
                 cur.execute(
@@ -496,15 +499,16 @@ class AssuranceRepository:
                     (Json(summary), run_id),
                 )
             conn.commit()
-        return {
-            "run_id": str(run_id),
-            "ingested": len(items),
-            "known": known,
-            "novel": novel,
-            "results_recorded": len(results),
-            "snapshots_saved": len(snapshots),
-            "deduplicated": False,
-        }
+        return self._ci_result(run_id, summary, deduplicated=False)
+
+    @staticmethod
+    def _ci_result(run_id, summary, *, deduplicated):
+        keys = ("ingested", "known", "novel", "results_recorded", "snapshots_saved")
+        result = {key: summary.get(key, 0) for key in keys}
+        manifest = summary.get("manifest", {})
+        if manifest.get("part_count", 1) > 1:
+            result["pending_parts"] = manifest["part_count"] - len(manifest["parts"])
+        return {**result, "run_id": str(run_id), "deduplicated": deduplicated}
 
     def existing_external_refs(self, *, user_id: str, org_id: str) -> List[str]:
         """Return the external_ref values already present for the org's failures."""
@@ -968,7 +972,7 @@ class AssuranceRepository:
     def save_triage_verdicts(
         self, *, user_id: str, org_id: str, run_id: str, verdicts: List[Dict[str, Any]]
     ) -> int:
-        """Reemplaza (delete+insert) los veredictos del run → idempotente. Lanza
+        """Archiva la revisión anterior y conserva las referencias de sus acciones. Lanza
         PermissionError si el usuario no es miembro del org."""
         with self._connect() as conn:
             self._set_claims(conn, user_id)
@@ -981,13 +985,19 @@ class AssuranceRepository:
                 if not cur.fetchone()["ok"]:
                     raise PermissionError("user is not a member of the organization")
                 cur.execute(
-                    "select 1 from public.test_runs where id = %s and org_id = %s",
+                    "select 1 from public.test_runs where id = %s and org_id = %s for update",
                     (run_id, org_id),
                 )
                 if cur.fetchone() is None:
                     raise ValueError("run does not belong to the organization")
                 cur.execute(
-                    "delete from public.triage_verdicts where run_id = %s and org_id = %s",
+                    "update public.actions set status = 'rejected', reject_reason = 'Triaje sustituido'"
+                    " where run_id = %s and org_id = %s and status = 'proposed'",
+                    (run_id, org_id),
+                )
+                cur.execute(
+                    "update public.triage_verdicts set superseded_at = now()"
+                    " where run_id = %s and org_id = %s and superseded_at is null",
                     (run_id, org_id),
                 )
                 for v in verdicts:
@@ -1015,7 +1025,7 @@ class AssuranceRepository:
                     " from public.triage_verdicts tv"
                     " join public.test_runs r on r.id = tv.run_id"
                     " left join public.failures f on f.id = tv.failure_id"
-                    " where tv.run_id = %s and exists (select 1 from public.memberships m"
+                    " where tv.run_id = %s and tv.superseded_at is null and exists (select 1 from public.memberships m"
                     "   where m.org_id = r.org_id and m.user_id = %s)"
                     # orden TOTAL: created_at empata en el insert transaccional; failure_id
                     # (único por fallo) rompe el empate → evidencia byte-reproducible.
@@ -1067,7 +1077,7 @@ class AssuranceRepository:
                 cur.execute(
                     "update public.triage_verdicts tv set category = %s, confidence = %s,"
                     "  requires_approval = %s, llm_assisted = %s, status = %s, evidence_bundle = %s"
-                    " where tv.id = %s and exists (select 1 from public.memberships m"
+                    " where tv.id = %s and tv.superseded_at is null and exists (select 1 from public.memberships m"
                     "   where m.org_id = tv.org_id and m.user_id = %s)",
                     (category, confidence, requires_approval, llm_assisted, status,
                      Json(evidence_bundle), verdict_id, user_id),
@@ -1125,7 +1135,7 @@ class AssuranceRepository:
                     cur.execute(
                         "select tv.rule_applied from public.triage_verdicts tv"
                         " join public.failures f on f.id = tv.failure_id"
-                        " where f.defect_family_id = %s order by tv.created_at desc limit 1",
+                        " where f.defect_family_id = %s and tv.superseded_at is null order by tv.created_at desc limit 1",
                         (family_id,),
                     )
                     last = cur.fetchone()
@@ -1246,7 +1256,7 @@ class AssuranceRepository:
                     " from public.triage_verdicts tv"
                     " join public.test_runs r on r.id = tv.run_id"
                     " join public.failures f on f.id = tv.failure_id"
-                    " where tv.run_id = %s and tv.status = 'resolved'"
+                    " where tv.run_id = %s and tv.superseded_at is null and tv.status = 'resolved'"
                     "   and exists (select 1 from public.memberships m"
                     "     where m.org_id = r.org_id and m.user_id = %s)"
                     " order by tv.created_at",

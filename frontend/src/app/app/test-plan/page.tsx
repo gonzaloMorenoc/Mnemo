@@ -176,6 +176,12 @@ function CasePlaywrightSection({ tc, accessToken, activeOrgId, styleSample }: Ca
 }
 
 export default function TestPlanPage() {
+  const { activeOrgId } = useActiveOrg();
+  // Cambiar de cliente descarta el borrador, adjuntos y mutaciones pendientes.
+  return <OrganizationPlan key={activeOrgId} />;
+}
+
+function OrganizationPlan() {
   const { accessToken } = useAuth();
   const { activeOrgId, isLoading } = useActiveOrg();
 
