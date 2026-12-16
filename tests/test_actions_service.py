@@ -1,3 +1,5 @@
+from collections import Counter
+
 import pytest
 from unittest.mock import MagicMock
 
@@ -9,7 +11,7 @@ def _svc(verdicts):
     repo = MagicMock()
     repo.get_run_actionable_verdicts.return_value = verdicts
     repo.get_family_with_failures.return_value = {"family": {"title": "F"}, "failures": [{"x": 1}]}
-    repo.save_actions.return_value = len(verdicts)
+    repo.save_action_counts.side_effect = lambda **kw: Counter(a["kind"] for a in kw["actions"])
     quarantine = MagicMock()
     quarantine.propose.return_value = ActionProposal("quarantine", {"debt_ticket": {"title": "t"}}, "q")
     ticket = MagicMock()
@@ -33,15 +35,15 @@ def test_propose_maps_categories_and_skips_unmapped():
     assert ctx["family"]["title"] == "F" and ctx["test_name"] == "b"
     # quarantine recibió test_name pero NO se le buscó familia
     repo.get_family_with_failures.assert_called_once()   # solo para el 'real'
-    repo.save_actions.assert_called_once()
-    saved = repo.save_actions.call_args.kwargs["actions"]
+    repo.save_action_counts.assert_called_once()
+    saved = repo.save_action_counts.call_args.kwargs["actions"]
     assert {a["kind"] for a in saved} == {"quarantine", "ticket"}
 
 
 def test_propose_no_actionable_does_not_save():
     svc, repo, _, _ = _svc([])
     assert svc.propose_actions(user_id="u", run_id="r") == {"quarantine": 0, "ticket": 0, "self_heal": 0, "skipped": 0}
-    repo.save_actions.assert_not_called()
+    repo.save_action_counts.assert_not_called()
 
 
 def test_approve_materializes_via_codehost_and_records_ref():
@@ -172,7 +174,7 @@ def test_propose_none_proposal_counts_skipped():
     actuator.propose.return_value = None             # actuador que no propone
     svc = ActionService(repo=repo, actuators={"flaky": actuator})
     assert svc.propose_actions(user_id="u", run_id="r") == {"quarantine": 0, "ticket": 0, "self_heal": 0, "skipped": 1}
-    repo.save_actions.assert_not_called()
+    repo.save_action_counts.assert_not_called()
 
 
 def test_reject_delegates_to_repo():
@@ -212,7 +214,7 @@ def test_maintenance_uses_selfheal_context():
          "test_name": "t", "failure_id": "f1"}]
     repo.get_selfheal_context.return_value = {"error_message": "e", "trace": None,
                                               "green_dom": "<a/>", "failure_dom": "<a/>"}
-    repo.save_actions.return_value = 1
+    repo.save_action_counts.return_value = {"self_heal": 1}
     sh = MagicMock()
     sh.propose.return_value = ActionProposal("self_heal", {"suggested_locator": "x"}, "s")
     svc = ActionService(repo=repo, actuators={"maintenance": sh})
@@ -229,7 +231,7 @@ def test_maintenance_falls_back_to_ai_repair_when_deterministic_returns_none():
         {"verdict_id": "v1", "category": "maintenance", "org_id": "o", "failure_id": "f1"}]
     repo.get_selfheal_context.return_value = {"error_message": "e", "file": "t.spec.ts",
                                               "green_dom": "<a/>", "failure_dom": "<a/>"}
-    repo.save_actions.return_value = 1
+    repo.save_action_counts.return_value = {"self_heal": 1}
     deterministic = MagicMock(); deterministic.propose.return_value = None   # no cura
     ai = MagicMock()
     ai.propose.return_value = ActionProposal("self_heal", {"file": "t.spec.ts", "ai_repair": True}, "Reparación IA")
@@ -248,7 +250,7 @@ def test_deterministic_cure_skips_ai_repair_and_file_read():
     repo.get_run_actionable_verdicts.return_value = [
         {"verdict_id": "v1", "category": "maintenance", "org_id": "o", "failure_id": "f1"}]
     repo.get_selfheal_context.return_value = {"file": "t.spec.ts", "green_dom": "<a/>", "failure_dom": "<a/>"}
-    repo.save_actions.return_value = 1
+    repo.save_action_counts.return_value = {"self_heal": 1}
     deterministic = MagicMock()
     deterministic.propose.return_value = ActionProposal("self_heal", {"file": "t.spec.ts"}, "heal")
     ai = MagicMock()
@@ -349,3 +351,11 @@ def test_una_carga_por_familia_aunque_haya_muchos_fallos(_private_repo):
     svc._memory_fn = MagicMock(return_value=["MEM"])
     svc.propose_actions(user_id="u", run_id="r")
     assert svc._memory_fn.call_count == 1 and ticket.propose.call_count == 5
+
+
+def test_counts_only_persisted_proposals():
+    svc, repo, _, _ = _svc(_real_verdict())
+    repo.save_action_counts.side_effect = None
+    repo.save_action_counts.return_value = {}
+    counts = svc.propose_actions(user_id="u", run_id="r")
+    assert counts["ticket"] == 0 and counts["skipped"] == 1

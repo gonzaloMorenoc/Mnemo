@@ -28,9 +28,15 @@ _CANDIDATE_WHERE = """
                       where p.defect_family_id = f.id)
 """
 
-_PROPOSAL_COLS = ("id, org_id, defect_family_id, run_id, kind, title, challenge, approach,"
+_PROPOSAL_FIELDS = ("id, org_id, defect_family_id, run_id, kind, title, challenge, approach,"
                   " domain, outcome, tags, status, created_at,"
-                  " source, external_ref, external_url, project")
+                  " source, external_ref, external_url")
+# También resuelve propuestas anteriores al filtro. Los imports conservan su destino.
+_PROJECT = ("case when p.source='auto_triage' then coalesce("
+            " (select r.project from public.test_runs r"
+            "  where r.id=p.run_id and r.org_id=p.org_id), p.project)"
+            " else p.project end as project")
+_PROPOSAL_COLS = f"{_PROPOSAL_FIELDS}, {_PROJECT}"
 
 
 class KnowledgeProposalRepository:
@@ -103,7 +109,7 @@ class KnowledgeProposalRepository:
         with self._connect() as conn, conn.cursor() as cur:
             if not self._is_member(cur, org_id, user_id):
                 return []
-            cur.execute(f"select {_PROPOSAL_COLS} from public.knowledge_proposals"
+            cur.execute(f"select {_PROPOSAL_COLS} from public.knowledge_proposals p"
                         " where org_id=%s and status=%s order by created_at desc",
                         (org_id, status))
             return self._rows(cur)
@@ -120,7 +126,7 @@ class KnowledgeProposalRepository:
             if not self._is_member(cur, org_id, user_id):
                 return None
             cur.execute(
-                "insert into public.knowledge_proposals"
+                "insert into public.knowledge_proposals as p"
                 " (org_id, defect_family_id, run_id, kind, title, challenge, approach,"
                 "  domain, outcome, tags, created_by)"
                 " select %s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s"
@@ -132,7 +138,7 @@ class KnowledgeProposalRepository:
                 "  run_id=excluded.run_id, kind=excluded.kind, title=excluded.title,"
                 "  challenge=excluded.challenge, approach=excluded.approach,"
                 "  domain=excluded.domain, outcome=excluded.outcome, tags=excluded.tags"
-                " where knowledge_proposals.status='pending'"
+                " where p.status='pending'"
                 f" returning {_PROPOSAL_COLS}",
                 (org_id, defect_family_id, run_id, kind, title, challenge, approach,
                  domain, outcome, list(tags or []), created_by, defect_family_id, org_id),
@@ -168,7 +174,7 @@ class KnowledgeProposalRepository:
                 "  external_url=excluded.external_url,"
                 "  imported_at=now()"
                 " where knowledge_proposals.status='pending'"
-                f" returning {_PROPOSAL_COLS}, (xmax = 0) as created",
+                f" returning {_PROPOSAL_FIELDS}, project, (xmax = 0) as created",
                 (org_id, kind, title, challenge, approach, domain, outcome,
                  list(tags or []), created_by, source, external_ref, external_url, project),
             )
@@ -270,29 +276,18 @@ class KnowledgeProposalRepository:
                 "   and exists(select 1 from public.memberships m"
                 "     where m.org_id=p.org_id and m.user_id=%s and m.role in ('owner','admin'))"
                 " returning p.org_id, p.defect_family_id, p.run_id,"
-                "  p.source, p.external_url, p.project",
+                f"  p.source, p.external_url, {_PROJECT}",
                 (user_id, proposal_id, user_id),
             )
             row = cur.fetchone()
             if row is None:
                 return None
-            # El proyecto se hereda del run que destapó la familia (si lo hay); si no,
-            # de la propuesta (imports: clave de proyecto del draft). Mantiene la
-            # segmentación por proyecto/cliente en el hojeo y los filtros.
-            project = None
-            if row["run_id"]:
-                cur.execute("select project from public.test_runs where id=%s",
-                            (row["run_id"],))
-                prow = cur.fetchone()
-                project = prow["project"] if prow else None
-            if project is None:
-                project = row["project"]
             # source/confidence salen de la FILA (el request no puede spoofear la
             # procedencia). Import = contenido escrito por humanos → 'confirmado'.
             is_import = row["source"] != "auto_triage"
             item = insert_qa_knowledge(
                 cur, org_id=str(row["org_id"]), kind=kind, title=title, challenge=challenge,
-                approach=approach, outcome=outcome, domain=domain, tags=tags, project=project,
+                approach=approach, outcome=outcome, domain=domain, tags=tags, project=row["project"],
                 source=row["source"],
                 confidence="confirmado" if is_import else "inferido",
                 source_url=row["external_url"],

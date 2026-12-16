@@ -174,13 +174,21 @@ _RESULTS = """
 with runs as (
     select id, created_at from public.test_runs where org_id=%(org)s and project=%(project)s
     order by created_at desc, id desc limit %(runs)s
+), outcomes as (
+    -- Un solo estado explícito por prueba y ejecución, incluso si hay homónimos.
+    select distinct on (t.run_id, t.test_name) t.run_id, t.test_name, t.status
+    from runs r join public.test_results t on t.run_id=r.id and t.org_id=%(org)s
+    order by t.run_id, t.test_name,
+             case t.status when 'fail' then 1 when 'flaky' then 2 when 'skipped' then 3 else 4 end
+), diagnostics as (
+    select distinct f.run_id, f.test_name, f.defect_family_id, f.file
+    from runs r join public.failures f on f.run_id=r.id and f.org_id=%(org)s
 )
-select r.id::text as run_id, r.created_at as ran_at, t.test_name, t.status,
-       null::text as family_id, null::text as file
-from runs r join public.test_results t on t.run_id=r.id and t.org_id=%(org)s
-union all
-select r.id::text, r.created_at, f.test_name, 'fail', f.defect_family_id::text, f.file
-from runs r join public.failures f on f.run_id=r.id and f.org_id=%(org)s
+-- Un reintento recuperado también genera diagnóstico. Solo inferir fallo sin resultado.
+select r.id::text as run_id, r.created_at as ran_at, test_name,
+       coalesce(t.status, 'fail') as status, f.defect_family_id::text as family_id, f.file
+from outcomes t full join diagnostics f using (run_id, test_name)
+join runs r on r.id=run_id
 order by ran_at desc, run_id desc, test_name, status, family_id, file
 limit %(results)s
 """
