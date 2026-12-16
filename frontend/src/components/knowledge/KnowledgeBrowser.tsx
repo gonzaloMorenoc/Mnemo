@@ -125,7 +125,7 @@ export function KnowledgeBrowser({ orgId, activeProject = "" }: { orgId: string;
   );
 }
 
-function ItemCard({
+export function ItemCard({
   item,
   orgId,
   token,

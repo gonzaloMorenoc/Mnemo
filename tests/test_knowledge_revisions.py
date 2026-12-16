@@ -84,3 +84,26 @@ def test_project_risk_cannot_be_covered_by_another_client(org):
     with psycopg.connect(DBURL) as conn:
         rows = conn.execute(_SQL_RIESGO_SIN_MITIGACION, (org["org_id"], org["org_id"])).fetchall()
         assert [row[0] for row in rows] == [risk["id"]]
+
+
+def test_project_insights_scope_evidence_and_detect_post_change_failure(org):
+    repo = QaKnowledgeRepository(DBURL, Mock())
+    repo.embedder.embed.return_value = [1.0] + [0.0] * 383
+    source = repo.create_item(**org, kind="decision", title="Límite", project="A",
+                              domain="pago", approach="Máximo 3 intentos", tags=["test:login"])
+    repo.create_item(**org, kind="riesgo", title="Bloqueo", domain="pago", approach="Máximo 3 intentos")
+    repo.create_item(**org, kind="riesgo", title="Ajeno", project="B", domain="pago")
+    repo.update_item(**org, item_id=source["id"], fields={"approach": "Máximo 5 intentos"})
+    for project, status in [("A", "fail"), ("B", "pass")]:
+        with psycopg.connect(DBURL) as conn:
+            run = conn.execute("insert into public.test_runs(org_id,project,source)"
+                               " values (%s,%s,'junit') returning id", (org["org_id"], project)).fetchone()[0]
+            conn.execute("insert into public.test_results(run_id,org_id,test_name,status)"
+                         " values (%s,%s,'login',%s)", (run, org["org_id"], status))
+    args = dict(**org, project="A", days=90)
+    assert repo.insights(**{**args, "user_id": str(uuid.uuid4())}) is None
+    report = repo.insights(**args)
+    assert report["analyzed"] == 2 and len(report["conflicts"]) == 1
+    impact, = report["impacts"]
+    assert impact["fields"] == ["approach"]
+    assert impact["risk_count"] == 1 and impact["tests"][0]["state"] == "fail"

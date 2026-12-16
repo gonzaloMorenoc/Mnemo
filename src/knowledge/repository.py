@@ -7,6 +7,7 @@ from psycopg.rows import dict_row
 from src.config import DATABASE_URL, MAX_SEMANTIC_DISTANCE
 from src.db.pool import get_pool
 from src.defects.embedder import get_shared_embedder
+from src.knowledge.insights import load_insights
 from src.knowledge.chunk_store import chunk_embeddings, chunks_table_exists, replace_chunks, search_sql
 from src.knowledge.chunking import embedding_text  # noqa: F401 — re-export histórico
 
@@ -197,6 +198,18 @@ class QaKnowledgeRepository:
                 replace_chunks(cur, knowledge_id=item_id, org_id=org_id, embeddings=chunks)
             conn.commit()
             return dict(row) if row else None
+
+    @staticmethod
+    def _can_review(cur, user_id, org_id, project):
+        cur.execute("select 1 from public.projects p join public.memberships m on m.org_id=p.org_id"
+                    " where p.org_id=%s and p.key=%s and m.user_id=%s", (org_id, project, user_id))
+        return cur.fetchone() is not None
+
+    def insights(self, *, user_id: str, org_id: str, project: str, days: int):
+        with self._connect() as conn, conn.cursor() as cur:
+            if not self._can_review(cur, user_id, org_id, project):
+                return None
+            return load_insights(cur, org_id=org_id, project=project, days=days)
 
     def revisions(self, *, user_id: str, org_id: str, item_id: str):
         with self._connect() as conn, conn.cursor() as cur:

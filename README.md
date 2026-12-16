@@ -56,6 +56,7 @@ llega, con la fuente citada. Pensada para consultoras de QA con varios clientes.
 | **Self-heal** — fallo de mantenimiento → parche de selector propuesto → aprobación humana → draft PR (nunca auto-merge) | `src/actions/` | panel de acciones |
 | **Plan de pruebas** — HU (texto, URL de Jira o PDF/Word) → plan manual o Gherkin citando la memoria, exportable a Jira-Xray | `src/testplan/` · `src/xray/` | `/app/test-plan` |
 | **Automatización** — caso del plan → `.spec.ts` de Playwright con el estilo del repo del cliente → draft PR | `src/automation/` · `src/repo_ingest/` | desde `/app/test-plan` |
+| **Revisión de la memoria** — contrasta afirmaciones, localiza fichas antiguas y muestra riesgos y resultados de pruebas vinculados a cada cambio | `src/knowledge/insights.py` | `/app/knowledge?tab=revision` |
 | **Grafo y huecos** — relaciones de la memoria + huecos de cobertura (reglas sin test, defectos sin conocimiento, dominios sin lección, riesgos sin mitigación) | `src/graph/` | `/app/graph` |
 
 **Ingesta:** webhook de CI (reporter de Playwright en `packages/`) o subida de informes

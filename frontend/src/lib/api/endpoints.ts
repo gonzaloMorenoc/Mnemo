@@ -33,6 +33,7 @@ import type {
   IngestTokenCreated,
   TokenScope,
   KnowledgeAnswer,
+  KnowledgeInsightsReport,
   KnowledgeImportResult,
   KnowledgeItem,
   KnowledgeProposal,
@@ -229,6 +230,11 @@ export function listKnowledge(
   if (filters?.project) qs.set("project", filters.project);
   if (filters?.defect_family_id) qs.set("defect_family_id", filters.defect_family_id);
   return apiRequest<KnowledgeItem[]>(`/api/v2/knowledge?${qs.toString()}`, "GET", { token });
+}
+
+export function getKnowledgeInsights(token: string, orgId: string, project: string, days: number) {
+  const params = new URLSearchParams({ org_id: orgId, project, days: String(days) });
+  return apiRequest<KnowledgeInsightsReport>(`/api/v2/knowledge/insights?${params}`, "GET", { token });
 }
 
 export function listKnowledgeRevisions(token: string, itemId: string, orgId: string) {
