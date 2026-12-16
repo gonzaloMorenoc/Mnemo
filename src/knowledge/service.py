@@ -1,6 +1,7 @@
 from typing import Any, Dict, List, Optional
 
 from src.ai import nl_query
+from src.ai.evidence import model_sources, verified_ids
 from src.defects.embedder import get_shared_embedder
 from src.knowledge.ranking import merge_by_relevance
 
@@ -18,7 +19,7 @@ class KnowledgeService:
     def search_unified(self, *, user_id: str, org_id: str, query: str, k: int = 8,
                        project: Optional[str] = None) -> List[Dict[str, Any]]:
         """Conocimiento + familias, mezclados por relevancia (ranking.merge_by_relevance).
-        Con `project`: lo del proyecto + lo de toda la org, y familias con fallos en él."""
+        Con `project`: lo del proyecto + lo de toda la org, y familias exclusivas del proyecto."""
         emb = self.embedder.embed(query)
         items = self.knowledge.search_semantic(user_id=user_id, org_id=org_id, query_embedding=emb,
                                                k=k, project=project)
@@ -26,7 +27,8 @@ class KnowledgeService:
                                                        query_embedding=emb, k=k, project=project)
         knowledge = [{"id": str(i["id"]), "type": "knowledge", "title": i.get("title"),
                       "content": " ".join(str(i.get(x) or "") for x in ("title", "challenge", "approach", "outcome")).strip(),
-                      "confidence": i.get("confidence"), "dist": i.get("dist")} for i in items]
+                      "confidence": i.get("confidence"), "dist": i.get("dist"),
+                      "kind": i.get("kind"), "revision": i.get("revision")} for i in items]
         # search_families_semantic devuelve la familia bajo "family_id" (no "id").
         # family_content incluye la razón de la etiqueta humana (el "por qué" del
         # senior) cuando existe — ver auditoría 12-ago, H1.
@@ -44,8 +46,11 @@ class KnowledgeService:
             project: Optional[str] = None) -> Dict[str, Any]:
         sources = self.search_unified(user_id=user_id, org_id=org_id, query=question,
                                       project=project)
+        sources = model_sources(sources)
         out = nl_query.answer_over_sources(question=question, sources=sources)
-        return {**out, "sources": _cited_sources(out.get("citations") or [], sources)}
+        ids = verified_ids(out.get("citations"), sources)
+        return {**out, "citations": ids, "sources": _cited_sources(ids, sources),
+                "retrieved": sources}
 
 
 def _public(source: Dict[str, Any]) -> Dict[str, Any]:
@@ -61,10 +66,15 @@ def _cited_sources(citations: List[str], sources: List[Dict[str, Any]]) -> List[
     by_id = {s["id"]: s for s in sources}
     seen, out = set(), []
     for cid in citations:
+        if not isinstance(cid, str):
+            continue
         src = by_id.get(cid)
         if src is None or cid in seen:
             continue
         seen.add(cid)
         title = src.get("display_title") or src.get("title") or (src.get("content") or "")[:80]
-        out.append({"id": cid, "type": src["type"], "title": title})
+        ref = {"id": cid, "type": src["type"], "title": title}
+        if src.get("revision") is not None:
+            ref["revision"] = src["revision"]
+        out.append(ref)
     return out

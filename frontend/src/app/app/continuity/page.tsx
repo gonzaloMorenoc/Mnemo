@@ -1,5 +1,7 @@
 "use client";
 
+import { useActiveProject } from "@/components/providers/project-provider";
+
 import { useLayoutEffect, useMemo, useState } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import Link from "next/link";
@@ -45,17 +47,23 @@ function PageHeader() {
 }
 
 export default function ContinuityPage() {
+  const { activeOrgId } = useActiveOrg();
+  const { activeProject } = useActiveProject();
+  return <ScopedContinuity key={JSON.stringify([activeOrgId, activeProject])} />;
+}
+
+function ScopedContinuity() {
   const { accessToken } = useAuth();
   const { orgs, activeOrgId, isLoading } = useActiveOrg();
-  const [project, setProject] = useState("");
-  // Enlace directo a un proyecto (?project=checkout-suite): sin él, la vista abre en
-  // el primero por orden alfabético. window.location en vez de useSearchParams para
+  const { activeProject: selected } = useActiveProject();
+  const [project, setProject] = useState(selected);
+  // El selector activo tiene prioridad sobre enlaces de otra sesión. window.location para
   // no forzar Suspense (mismo patrón que /app/knowledge?tab=).
   useLayoutEffect(() => {
     const p = new URLSearchParams(window.location.search).get("project");
     // eslint-disable-next-line react-hooks/set-state-in-effect
-    if (p) setProject(p);
-  }, []);
+    if (!selected && p) setProject(p);
+  }, [selected]);
   const [enlaceManual, setEnlaceManual] = useState<string | null>(null);
   // Quién se va y quién llega: van FIRMADOS dentro del acta (opcionales).
   const [de, setDe] = useState("");
@@ -73,7 +81,7 @@ export default function ContinuityPage() {
   });
   const projects = projectsQuery.data?.projects ?? [];
   // Estado derivado, sin useEffect: el elegido (si existe en la org) o el primero.
-  const activeProject = projects.includes(project) ? project : projects[0] || "";
+  const activeProject = project ? (projects.includes(project) ? project : "") : projects[0] || "";
 
   const indexQuery = useQuery({
     queryKey: ["continuity", activeOrgId, activeProject],
@@ -342,6 +350,9 @@ export default function ContinuityPage() {
                      placeholder="p. ej. Pablo" aria-label="Quién llega" />
             </label>
           </div>
+          <p className="text-sm text-zinc-600">
+            {activeProject ? `Proyecto del acta · ${activeProject}` : "Selecciona un proyecto disponible en el mapa."}
+          </p>
           <Button
             disabled={!isAdmin || !activeProject || emitMutation.isPending}
             onClick={() => emitMutation.mutate()}

@@ -59,13 +59,13 @@ class GateService:
         conclusion = _CONCLUSION[verdict]
         title, summary = _render_output(verdict, verdicts)
         codehost = self.codehost_factory(meta["org_id"], user_id)
-        summary += self._memory_section(user_id, meta["org_id"], verdicts, codehost)
+        summary += self._memory_section(user_id, meta["org_id"], verdicts, codehost, project=meta.get("project"))
         url = codehost.publish_check_run(head_sha=head_sha, conclusion=conclusion,
                                          title=title, summary=summary)
         return {"verdict": verdict, "conclusion": conclusion, "check_run_url": url}
 
     def _memory_section(self, user_id: str, org_id: str, verdicts: List[Dict[str, Any]],
-                        codehost) -> str:
+                        codehost, project=None) -> str:
         """«Lo que Mnemo recuerda» de las familias del run. Solo presentación: el
         veredicto ya está decidido. En un repo PÚBLICO el check lo ve cualquiera, así
         que solo se enlaza a la app. Best-effort: un fallo aquí nunca tumba el gate."""
@@ -75,7 +75,7 @@ class GateService:
         if not family_ids or self.memory_fn is None:
             return ""
         try:
-            memories = self.memory_fn(user_id=user_id, org_id=org_id, family_ids=family_ids)
+            memories = self.memory_fn(user_id=user_id, org_id=org_id, family_ids=family_ids, project=project)
             section = render_markdown(memories, app_url=self.app_url)
             if not section:
                 return ""

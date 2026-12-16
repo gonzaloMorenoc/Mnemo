@@ -7,6 +7,11 @@ vi.mock("@/components/providers/auth-provider", () => ({
   useAuth: () => ({ accessToken: "tok" }),
 }));
 
+let mockProject = "";
+vi.mock("@/components/providers/project-provider", () => ({
+  useActiveProject: () => ({ activeProject: mockProject }),
+}));
+
 const mockActiveOrg: { value: string | null; isLoading: boolean } = { value: "o1", isLoading: false };
 
 vi.mock("@/components/providers/org-provider", () => ({
@@ -37,6 +42,7 @@ import TestPlanPage from "@/app/app/test-plan/page";
 afterEach(() => {
   vi.clearAllMocks();
   cleanup();
+  mockProject = "";
   mockActiveOrg.value = "o1"; // reset to default org
   mockActiveOrg.isLoading = false;
 });
@@ -587,4 +593,20 @@ it("descarta el plan al cambiar de organización", async () => {
     mockActiveOrg.value = "o1";
     vi.unstubAllEnvs();
   }
+});
+
+it("envía el proyecto y descarta el plan al cambiarlo dentro de la organización", async () => {
+  mockProject = "checkout";
+  vi.mocked(generateTestPlan).mockResolvedValue(MOCK_RESULT as never);
+  const client = new QueryClient();
+  const page = () => <QueryClientProvider client={client}><TestPlanPage /></QueryClientProvider>;
+  const ui = render(page());
+  fireEvent.change(screen.getByPlaceholderText(/pega aquí la historia/i), { target: { value: "Pago" } });
+  fireEvent.click(screen.getByRole("button", { name: /^Generar$/i }));
+  await screen.findByText("Happy path checkout");
+  expect(vi.mocked(generateTestPlan).mock.calls[0][1].get("project")).toBe("checkout");
+  mockProject = "stock";
+  ui.rerender(page());
+  expect(screen.queryByText("Happy path checkout")).not.toBeInTheDocument();
+  expect(screen.getByPlaceholderText(/pega aquí la historia/i)).toHaveValue("");
 });

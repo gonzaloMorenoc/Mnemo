@@ -132,7 +132,8 @@ def test_generate_with_file_200():
     mock_ingest.assert_called_once_with("story.txt", file_bytes)
 
 
-def test_generate_case_format_gherkin():
+@pytest.mark.parametrize("requested,expected", [("gherkin", "gherkin"), ("steps", "manual")])
+def test_generate_case_format(requested, expected):
     plan = _make_plan()
     krepo = MagicMock()
     arepo = MagicMock()
@@ -146,13 +147,13 @@ def test_generate_case_format_gherkin():
             data={
                 "org_id": "org-1",
                 "hu_text": "Historia",
-                "case_format": "gherkin",
+                "case_format": requested,
             },
         )
 
     assert r.status_code == 200
     call_kwargs = mock_gen.call_args.kwargs
-    assert call_kwargs["case_format"] == "gherkin"
+    assert call_kwargs["case_format"] == expected
 
 
 def test_generate_no_auth_401():

@@ -1,5 +1,6 @@
 from typing import Any, Dict, List
 
+from src.ai.evidence import model_sources, verified_ids
 from src.ai.generate import generate_structured
 
 _ASK_SCHEMA = {"answer": "", "citations": []}
@@ -8,6 +9,7 @@ _MAX_FALLBACK = 5
 
 def answer_over_sources(*, question: str, sources: List[Dict[str, Any]], provider=None) -> Dict[str, Any]:
     """sources: [{id, content, type}]. Cita los id. Degrada sin LLM. Nunca lanza."""
+    sources = model_sources(sources)
     if not sources:
         return {"answer": "No hay información registrada que responda a esa pregunta.", "citations": []}
     context = [{"id": s["id"], "content": f"[{s.get('type', '?')}] {s['content']}"} for s in sources]
@@ -24,8 +26,11 @@ def answer_over_sources(*, question: str, sources: List[Dict[str, Any]], provide
         names = ", ".join(str(s.get("content", s["id"]))[:60] for s in top)
         return {"answer": f"LLM no accesible. Fuentes relevantes: {names}.",
                 "citations": [s["id"] for s in top]}
-    return {"answer": res["answer"] if isinstance(res.get("answer"), str) else "",
-            "citations": res["citations"] if isinstance(res.get("citations"), list) else []}
+    citations = verified_ids(res.get("citations"), sources)
+    answer = res.get("answer")
+    if not citations or not isinstance(answer, str) or not answer.strip():
+        return {"answer": "No hay fuentes verificables suficientes para responder.", "citations": []}
+    return {"answer": answer, "citations": citations}
 
 
 def family_content(f: Dict[str, Any]) -> str:

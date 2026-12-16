@@ -217,7 +217,7 @@ Notas:
 
 Índice `(org_id, project, created_at desc)`.
 
-### 3.6 Conocimiento (018, 020, 022, 023, 026, 027)
+### 3.6 Conocimiento (018, 020, 022, 023, 026, 027, 039, 040)
 
 **`qa_knowledge`** — memoria del equipo de QA (RAG).
 
@@ -228,6 +228,7 @@ Notas:
 | `source` | `text not null default 'manual'`, sin CHECK. Valores que escribe el código: `manual` (alta directa) y, al aprobar una propuesta, el `source` de la propuesta (`auto_triage`/`jira`/`confluence`) |
 | `confidence` | CHECK ∈ `confirmado`/`inferido`. Aprobación de propuesta: `inferido` si viene del triaje, `confirmado` si es un import |
 | `status` (023) | CHECK ∈ `activo`/`obsoleto`; `obsoleto` se excluye de RAG, búsqueda, grafo y huecos |
+| `revision`, `edited_by` (039) | Número desde 1 y último editor conocido |
 | `updated_at` (023) | Se fija en cada edición (frescura) |
 | `source_url` (026) | Enlace al original (imports) |
 | `defect_family_id`, `run_id` | FK nullable, `on delete set null` |
@@ -240,7 +241,7 @@ Notas:
 |---|---|
 | `defect_family_id` | FK cascade (efímera sin su familia); `unique (defect_family_id)` → una propuesta por familia. Nullable desde `026` (los imports no tienen familia; el `unique` admite varios `NULL`) |
 | `source` (026) | CHECK ∈ `auto_triage`/`jira`/`confluence`, default `auto_triage` |
-| `external_ref`, `external_url`, `project`, `imported_at` (026) | Único parcial `(org_id, external_ref)`: una propuesta por referencia, en cualquier estado |
+| `external_ref`, `external_url`, `project`, `imported_at` (026) | Índice parcial por `(org_id, external_ref, project)` desde 040. El proyecto nulo constituye un único ámbito |
 | — | `knowledge_proposals_anchor_chk`: `auto_triage` exige `defect_family_id`; el resto exige `external_ref` |
 | `kind` | El mismo CHECK de 11 valores que `qa_knowledge` (027); default `leccion` |
 | `status` | CHECK ∈ `pending`/`approved`/`rejected`; aprobar crea la fila en `qa_knowledge` en la misma transacción |
@@ -336,6 +337,8 @@ La reingesta de un repo borra e inserta todas sus filas (`replace_for_repo`).
 | 036 | Tabla `projects` (clave inmutable, nombre editable, archivado), backfill desde las 5 tablas con `project`, trigger `ensure_project` y FK compuesta. |
 | 037 | `ingest_tokens`: `scopes`, `project` y `expires_at` (tokens de lectura para MCP); índice `(org_id, lower(test_name))` en `failures`. |
 | 038 | `triage_verdicts.superseded_at` conserva la revisión vinculada a cada acción. Las consultas operativas muestran la revisión vigente. |
+| 039 | `knowledge_revisions` guarda una copia sin vectores por edición. El borrado definitivo elimina todas las revisiones en cascada. |
+| 040 | Unicidad de la referencia importada por organización y proyecto con `NULLS NOT DISTINCT`. |
 | 999 | Cierra la Data API: revoca todo a `anon`/`authenticated` en `public`. Siempre la última. |
 
 ---

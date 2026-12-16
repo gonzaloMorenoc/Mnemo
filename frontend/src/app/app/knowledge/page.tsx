@@ -54,6 +54,12 @@ const EMPTY_FORM = {
 const TAB_VALUES = new Set(["preguntar", "explorar", "propuestas", "capturar"]);
 
 export default function KnowledgePage() {
+  const { activeOrgId } = useActiveOrg();
+  const { activeProject } = useActiveProject();
+  return <ScopedKnowledge key={JSON.stringify([activeOrgId, activeProject])} />;
+}
+
+function ScopedKnowledge() {
   const { accessToken } = useAuth();
   const { activeOrgId, isLoading } = useActiveOrg();
   const { activeProject } = useActiveProject();
@@ -69,7 +75,7 @@ export default function KnowledgePage() {
   }, []);
 
   // Capture form state
-  const [form, setForm] = useState(EMPTY_FORM);
+  const [form, setForm] = useState({ ...EMPTY_FORM, project: activeProject });
 
   // Ask/Search state
   const [question, setQuestion] = useState("");
@@ -92,13 +98,13 @@ export default function KnowledgePage() {
         ...(form.approach ? { approach: form.approach } : {}),
         ...(form.outcome ? { outcome: form.outcome } : {}),
         ...(form.domain ? { domain: form.domain } : {}),
-        ...(form.project ? { project: form.project } : {}),
+        ...(form.project.trim() ? { project: form.project.trim() } : {}),
         tags,
       });
     },
     onSuccess: () => {
       toast.success("Conocimiento capturado.");
-      setForm(EMPTY_FORM);
+      setForm({ ...EMPTY_FORM, project: activeProject });
     },
     onError: (err: Error) => toast.error(err.message),
   });
@@ -110,7 +116,7 @@ export default function KnowledgePage() {
     queryFn: () => listKnowledgeProposals(accessToken!, activeOrgId),
     enabled: Boolean(accessToken && activeOrgId),
   });
-  const nPending = proposalsCount.data?.length ?? 0;
+  const nPending = proposalsCount.data?.filter((p) => !activeProject || p.project === activeProject).length ?? 0;
 
   const askMutation = useMutation({
     mutationFn: () => {
@@ -126,7 +132,11 @@ export default function KnowledgePage() {
     },
     onSuccess: (data) => {
       setAnswer(data);
-      // Also fire a search to get sources
+      if (data.retrieved) {
+        setSources(data.retrieved);
+        return;
+      }
+      // Compatibilidad con servidores anteriores.
       if (accessToken && activeOrgId) {
         searchKnowledge(accessToken, {
           org_id: activeOrgId, query: question, ...projectParam(activeProject),
@@ -194,7 +204,7 @@ export default function KnowledgePage() {
 
         <TabsContent value="capturar" className="mt-4 space-y-6">
       {/* Importar desde Jira: puebla la bandeja de propuestas (curación) */}
-      <KnowledgeImportPanel orgId={activeOrgId} />
+      <KnowledgeImportPanel orgId={activeOrgId} activeProject={activeProject} />
       {/* Capture zone */}
       <Card className="max-w-2xl">
         <CardHeader>
@@ -315,6 +325,9 @@ export default function KnowledgePage() {
               />
             </div>
 
+            <p className="text-sm text-zinc-600">
+              {form.project.trim() ? `Destino · ${form.project.trim()}` : "Se compartirá con toda la organización."}
+            </p>
             <Button type="submit" disabled={captureMutation.isPending || !form.title.trim()}>
               {captureMutation.isPending ? "Guardando…" : "Guardar conocimiento"}
             </Button>
@@ -326,12 +339,12 @@ export default function KnowledgePage() {
 
         <TabsContent value="explorar" className="mt-4">
           {/* Hojeo + curación: explorar, editar, obsoletar, borrar */}
-          <KnowledgeBrowser orgId={activeOrgId} />
+          <KnowledgeBrowser orgId={activeOrgId} activeProject={activeProject} />
         </TabsContent>
 
         <TabsContent value="propuestas" className="mt-4">
           {/* Proposals tray — IA propone / humano aprueba */}
-          <KnowledgeProposalsPanel orgId={activeOrgId} />
+          <KnowledgeProposalsPanel orgId={activeOrgId} activeProject={activeProject} />
         </TabsContent>
 
         <TabsContent value="preguntar" className="mt-4">

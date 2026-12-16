@@ -43,7 +43,7 @@ def insert_qa_knowledge(cur, *, org_id: str, kind: str, title: str,
     cur.execute(
         f"insert into public.qa_knowledge ({_INSERT_COLS})"
         " values (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)"
-        " returning id, kind, title, domain, tags, confidence, created_at",
+        " returning id, kind, title, domain, tags, confidence, created_at, revision",
         (org_id, kind, title, challenge, approach, outcome, domain, list(tags or []),
          project, source, confidence, source_url, defect_family_id, run_id, created_by,
          embedding),
@@ -64,6 +64,10 @@ def _assert_same_org(cur, *, org_id: str, defect_family_id: Optional[str],
                     " where id::text = %s and org_id = %s) as ok", (str(ref), org_id))
         if not cur.fetchone()["ok"]:
             raise ValueError("la referencia no pertenece a la organización")
+
+
+class RevisionConflict(Exception):
+    """Otra persona guardó una revisión más reciente."""
 
 
 class QaKnowledgeRepository:
@@ -114,7 +118,7 @@ class QaKnowledgeRepository:
             if not self._is_member(cur, org_id, user_id):
                 return []
             q = ("select id, kind, title, challenge, approach, outcome, domain, tags, project,"
-                 " source, confidence, source_url, status, created_by, created_at, updated_at"
+                 " source, confidence, source_url, status, created_by, created_at, updated_at, revision"
                  " from public.qa_knowledge where org_id=%s")
             params: list = [org_id]
             if kind:
@@ -138,7 +142,9 @@ class QaKnowledgeRepository:
         embedding si cambia el contenido semántico (title/challenge/approach) — si no,
         la búsqueda semántica serviría vectores obsoletos. El embedding se calcula
         FUERA de la transacción. None = no existe / sin permiso."""
-        updates = {k: v for k, v in fields.items() if k in _EDITABLE and v is not None}
+        updates = {k: v for k, v in fields.items() if k in _EDITABLE}
+        if any(updates.get(key, True) is None for key in ("kind", "status", "title", "tags")):
+            raise ValueError("tipo, título, etiquetas y estado no admiten null")
         if not updates:
             raise ValueError("nada que actualizar")
         if "kind" in updates and updates["kind"] not in _KINDS:
@@ -149,6 +155,9 @@ class QaKnowledgeRepository:
         current = self.get_item(user_id=user_id, org_id=org_id, item_id=item_id)
         if current is None:
             return None
+        revision = fields.get("expected_revision") or current.get("revision", 1)
+        if revision != current.get("revision", 1):
+            raise RevisionConflict()
         emb = None
         chunks: List[Vector] = []
         if {"title", "challenge", "approach"} & updates.keys():
@@ -165,21 +174,39 @@ class QaKnowledgeRepository:
             set_sql += ", embedding=%s"
             params.append(emb)
         with self._connect() as conn, conn.cursor() as cur:
+            cur.execute("select set_config('mnemo.editor', %s, true)", (user_id,))
             cur.execute(
                 f"update public.qa_knowledge k set {set_sql}, updated_at=now()"
-                " where k.id=%s and k.org_id=%s"
+                " where k.id=%s and k.org_id=%s and k.revision=%s"
+                " and exists(select 1 from public.memberships where org_id=k.org_id and user_id=%s)"
                 "   and (k.created_by=%s or exists(select 1 from public.memberships m"
                 "     where m.org_id=k.org_id and m.user_id=%s and m.role in ('owner','admin')))"
                 " returning id, kind, title, challenge, approach, outcome, domain, tags,"
-                " project, source, confidence, status, created_at, updated_at",
-                (*params, item_id, org_id, user_id, user_id),
+                " project, source, confidence, status, created_at, updated_at, revision",
+                (*params, item_id, org_id, revision, user_id, user_id, user_id),
             )
             row = cur.fetchone()
+            if not row:
+                cur.execute("select revision from public.qa_knowledge where org_id=%s and id=%s",
+                            (org_id, item_id))
+                latest = cur.fetchone()
+                if latest and latest["revision"] != revision:
+                    raise RevisionConflict()
             if row and emb is not None:
                 # El contenido cambió: los fragmentos viejos describen otro texto.
                 replace_chunks(cur, knowledge_id=item_id, org_id=org_id, embeddings=chunks)
             conn.commit()
             return dict(row) if row else None
+
+    def revisions(self, *, user_id: str, org_id: str, item_id: str):
+        with self._connect() as conn, conn.cursor() as cur:
+            cur.execute(
+                "select h.revision, h.recorded_at, h.actor_id, h.content"
+                " from public.knowledge_revisions h join public.qa_knowledge k on k.id=h.knowledge_id"
+                " where k.org_id=%s and k.id=%s and exists (select 1 from public.memberships m"
+                " where m.org_id=k.org_id and m.user_id=%s) order by h.revision desc",
+                (org_id, item_id, user_id))
+            return [dict(row) for row in cur.fetchall()]
 
     def delete_item(self, *, user_id: str, org_id: str, item_id: str) -> bool:
         """Borrado duro (para errores). Misma autoridad que update (autor u owner/admin)."""
@@ -204,7 +231,7 @@ class QaKnowledgeRepository:
             cur.execute(
                 "select id, kind, title, challenge, approach, outcome, domain, tags,"
                 " project, source, confidence, source_url, defect_family_id, run_id,"
-                " created_by, created_at"
+                " created_by, created_at, updated_at, status, revision"
                 " from public.qa_knowledge where id=%s and org_id=%s",
                 (item_id, org_id),
             )

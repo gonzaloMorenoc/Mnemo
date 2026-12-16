@@ -45,7 +45,7 @@ def section_drafts(page_title: str, sections: Sequence[Tuple[str, str]], *,
         base = slugify(heading)
         vistos[base] = vistos.get(base, 0) + 1
         slug = base if vistos[base] == 1 else f"{base}-{vistos[base]}"
-        cuerpo = body if len(body) <= max_chars else body[:max_chars] + TRUNCATION_MARK
+        cuerpo = body if len(body) <= max_chars else body[:max(0, max_chars - len(TRUNCATION_MARK))] + TRUNCATION_MARK[:max_chars]
         drafts.append({
             "slug": slug,
             "title": f"{page_title} — {heading}" if heading else page_title,

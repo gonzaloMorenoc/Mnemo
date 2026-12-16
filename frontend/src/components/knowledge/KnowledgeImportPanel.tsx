@@ -43,12 +43,12 @@ function sectionsNotice(r: KnowledgeImportResult): string | null {
   } no entraron (tope por página o cupo de esta hora). Vuelve a importarlas más tarde.`;
 }
 
-export function KnowledgeImportPanel({ orgId }: { orgId: string }) {
+export function KnowledgeImportPanel({ orgId, activeProject = "" }: { orgId: string; activeProject?: string }) {
   const { accessToken } = useAuth();
   const qc = useQueryClient();
   const [raw, setRaw] = useState("");
   // Sin proyecto, lo importado no cuenta para el índice de continuidad ni para el acta.
-  const [project, setProject] = useState("");
+  const [project, setProject] = useState(activeProject);
   const [result, setResult] = useState<KnowledgeImportResult | null>(null);
 
   const config = useQuery({

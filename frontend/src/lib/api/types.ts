@@ -339,6 +339,7 @@ export interface BriefingResponse {
 }
 
 export interface KnowledgeItem {
+  revision?: number;
   id: string;
   kind: string;
   title: string;
@@ -358,6 +359,7 @@ export interface KnowledgeItem {
 }
 
 export interface KnowledgeSource {
+  revision?: number;
   id: string;
   type: "knowledge" | "defect";
   title?: string;
@@ -366,12 +368,14 @@ export interface KnowledgeSource {
 }
 
 export interface CitedSource {
+  revision?: number;
   id: string;
   type: "knowledge" | "defect";
   title: string;
 }
 
 export interface KnowledgeAnswer {
+  retrieved?: KnowledgeSource[];
   answer: string;
   citations: string[];
   /** Las fuentes citadas con su título legible (backend ≥ bloqueantes de la demo). */

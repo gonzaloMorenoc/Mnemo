@@ -32,7 +32,7 @@ def test_patch_updates_and_returns_item():
     assert r.status_code == 200 and r.json()["title"] == "Editado"
     kw = repo.update_item.call_args.kwargs
     assert kw["item_id"] == "k1" and kw["org_id"] == "o1"
-    assert kw["fields"] == {"title": "Editado"}       # exclude_none: solo lo enviado
+    assert kw["fields"] == {"title": "Editado"}       # exclude_unset: solo lo enviado
 
 
 def test_patch_status_obsoleto():
@@ -84,3 +84,20 @@ def test_list_passes_project_and_status_filters():
     assert r.status_code == 200
     kw = repo.list_items.call_args.kwargs
     assert kw["project"] == "web" and kw["status"] == "obsoleto"
+
+
+def test_explicit_null_and_stale_revision():
+    repo = MagicMock()
+    repo.update_item.side_effect = api_v2.RevisionConflict()
+    result = make_client(repo).patch("/v2/knowledge/k1", json={
+        "org_id": "o1", "expected_revision": 2, "domain": None,
+    })
+    assert result.status_code == 409
+    assert repo.update_item.call_args.kwargs["fields"] == {"domain": None, "expected_revision": 2}
+
+
+def test_missing_or_inaccessible_history():
+    repo = MagicMock()
+    repo.revisions.return_value = []
+    assert make_client(repo).get("/v2/knowledge/k1/revisions?org_id=o1").status_code == 404
+    repo.revisions.assert_called_once_with(user_id="user-1", org_id="o1", item_id="k1")

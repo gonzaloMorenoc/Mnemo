@@ -220,14 +220,24 @@ export function createKnowledge(token: string, body: Record<string, unknown>) {
 export function listKnowledge(
   token: string,
   orgId: string,
-  filters?: { kind?: string; domain?: string; status?: string; defect_family_id?: string },
+  filters?: { kind?: string; domain?: string; status?: string; project?: string; defect_family_id?: string },
 ) {
   const qs = new URLSearchParams({ org_id: orgId });
   if (filters?.kind) qs.set("kind", filters.kind);
   if (filters?.domain) qs.set("domain", filters.domain);
   if (filters?.status) qs.set("status", filters.status);
+  if (filters?.project) qs.set("project", filters.project);
   if (filters?.defect_family_id) qs.set("defect_family_id", filters.defect_family_id);
   return apiRequest<KnowledgeItem[]>(`/api/v2/knowledge?${qs.toString()}`, "GET", { token });
+}
+
+export function listKnowledgeRevisions(token: string, itemId: string, orgId: string) {
+  return apiRequest<Array<{
+    revision: number;
+    recorded_at: string;
+    actor_id: string | null;
+    content: KnowledgeItem;
+  }>>(`/api/v2/knowledge/${encodeURIComponent(itemId)}/revisions?org_id=${encodeURIComponent(orgId)}`, "GET", { token });
 }
 
 export function updateKnowledge(token: string, itemId: string, body: Record<string, unknown>) {

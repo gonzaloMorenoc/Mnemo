@@ -389,6 +389,7 @@ class IngestTokenCreateRequest(BaseModel):
 
 
 class KnowledgeUpdateRequest(BaseModel):
+    expected_revision: Optional[int] = Field(default=None, ge=1)
     org_id: str
     kind: Optional[str] = None
     title: Optional[str] = Field(default=None, max_length=300)

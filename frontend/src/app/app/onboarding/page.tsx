@@ -25,6 +25,12 @@ import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
 
 export default function OnboardingPage() {
+  const { activeOrgId } = useActiveOrg();
+  const { activeProject } = useActiveProject();
+  return <ScopedOnboarding key={JSON.stringify([activeOrgId, activeProject])} />;
+}
+
+function ScopedOnboarding() {
   const { accessToken } = useAuth();
   const { activeOrgId, isLoading } = useActiveOrg();
   const { activeProject } = useActiveProject();
@@ -77,8 +83,8 @@ export default function OnboardingPage() {
   // Cold-start: la memoria YA sabe los dominios del proyecto → chips clicables
   // en vez de un campo en blanco sin pistas.
   const domainsQuery = useQuery({
-    queryKey: ["onboarding-domains", activeOrgId],
-    queryFn: () => listKnowledge(accessToken!, activeOrgId ?? ""),
+    queryKey: ["onboarding-domains", activeOrgId, activeProject],
+    queryFn: () => listKnowledge(accessToken!, activeOrgId ?? "", projectParam(activeProject)),
     enabled: Boolean(accessToken && activeOrgId),
   });
   const domains = Array.from(

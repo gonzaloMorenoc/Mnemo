@@ -26,6 +26,7 @@ def test_encabezados_repetidos_no_colisionan():
 
 def test_seccion_larga_se_trunca_con_marca():
     drafts, _ = section_drafts("P", [("Larga", "x" * 5000)], max_chars=4000)
+    assert len(drafts[0]["body"]) <= 4000
     assert drafts[0]["body"].endswith("… [contenido truncado — ver original]")
     assert drafts[0]["body"].startswith("x" * 100)
 

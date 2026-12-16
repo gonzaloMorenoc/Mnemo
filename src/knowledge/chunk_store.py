@@ -15,7 +15,7 @@ from src.knowledge.chunking import chunk_texts
 
 _TABLE_EXISTS_SQL = "select to_regclass('public.qa_knowledge_chunks') is not null as ok"
 
-_COLUMNS = "k.id, k.kind, k.title, k.challenge, k.approach, k.outcome, k.domain, k.confidence"
+_COLUMNS = "k.id, k.kind, k.title, k.challenge, k.approach, k.outcome, k.domain, k.confidence, k.revision"
 
 # Con proyecto: lo de ese proyecto + lo de toda la organización (project null). Sin
 # proyecto (%(proj)s null): todo, como antes.

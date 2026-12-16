@@ -71,7 +71,7 @@ from src.ci.ingest_tokens import IngestTokenRepository, UnknownProject
 from src.continuity.index import compute_index, list_projects
 from src.continuity.repository import ContinuityRepository
 from src.continuity.service import ContinuityService
-from src.knowledge.repository import QaKnowledgeRepository
+from src.knowledge.repository import QaKnowledgeRepository, RevisionConflict
 from src.knowledge.service import KnowledgeService
 from src.memory.family_memory import memory_payload, memory_summary_payload
 from src.memory.repository import FamilyMemoryRepository
@@ -2066,6 +2066,16 @@ def get_knowledge(
     return item
 
 
+@router.get("/knowledge/{item_id}/revisions")
+def knowledge_revisions(item_id: str, org_id: str,
+                        user: AuthenticatedUser = Depends(get_current_user),
+                        repo: QaKnowledgeRepository = Depends(get_knowledge_repo)):
+    rows = repo.revisions(user_id=user.user_id, org_id=org_id, item_id=item_id)
+    if not rows:
+        raise HTTPException(status_code=404, detail="Elemento no encontrado")
+    return rows
+
+
 @router.patch("/knowledge/{item_id}", response_model=Dict[str, Any])
 def update_knowledge(
     item_id: str,
@@ -2079,7 +2089,9 @@ def update_knowledge(
     enforce(access, user.user_id, Capability.QA_WORK, org_id=req.org_id)
     try:
         item = repo.update_item(user_id=user.user_id, org_id=req.org_id, item_id=item_id,
-                                fields=req.model_dump(exclude={"org_id"}, exclude_none=True))
+                                fields=req.model_dump(exclude={"org_id"}, exclude_unset=True))
+    except RevisionConflict as exc:
+        raise HTTPException(status_code=409, detail="Hay una revisión más reciente. Copia tus cambios y recarga antes de guardar.") from exc
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     except psycopg.Error as exc:
@@ -2184,7 +2196,8 @@ def onboarding_learning_path(
 @router.post("/test-plan/generate")
 async def generate_test_plan_v2(
     org_id: str = Form(...),
-    case_format: str = Form("manual"),
+    case_format: str = Form("manual", pattern="^(manual|steps|gherkin)$"),
+    project: Optional[str] = Form(None, max_length=300),
     hu_text: Optional[str] = Form(None),
     jira_url: Optional[str] = Form(None),
     file: Optional[UploadFile] = File(None),
@@ -2231,7 +2244,8 @@ async def generate_test_plan_v2(
                 user_id=user.user_id,
                 org_id=org_id,
                 hu_text=resolved_hu,
-                case_format=case_format,
+                project=project,
+                case_format="manual" if case_format == "steps" else case_format,
             )
 
         result = await run_in_threadpool(_work)

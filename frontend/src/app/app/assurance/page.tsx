@@ -1,5 +1,7 @@
 "use client";
 
+import { useActiveProject } from "@/components/providers/project-provider";
+
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 
@@ -21,9 +23,16 @@ import {
 } from "@/components/ui/select";
 
 export default function AssurancePage() {
+  const { activeOrgId } = useActiveOrg();
+  const { activeProject } = useActiveProject();
+  return <ScopedAssurance key={JSON.stringify([activeOrgId, activeProject])} />;
+}
+
+function ScopedAssurance() {
   const { accessToken } = useAuth();
   const { activeOrgId: orgId } = useActiveOrg();
-  const [project, setProject] = useState("");
+  const { activeProject: selected } = useActiveProject();
+  const [project, setProject] = useState(selected);
   const [source, setSource] = useState("auto");
   const [file, setFile] = useState<File | null>(null);
   const [runId, setRunId] = useState<string | null>(null);

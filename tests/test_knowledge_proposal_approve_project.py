@@ -39,14 +39,13 @@ def test_approve_inherits_project_from_run():
     cur = MagicMock()
     cur.fetchone.side_effect = [
         {"org_id": "o1", "defect_family_id": "f1", "run_id": "r1",
-         "source": "auto_triage", "external_url": None, "project": None},  # CAS returning
-        {"project": "checkout-suite"},                                # lookup en test_runs
+         "source": "auto_triage", "external_url": None, "project": "checkout-suite"},
     ]
     out, ins = _approve(repo, cur)
     assert out == {"id": "k1"}
     assert ins.call_args.kwargs["project"] == "checkout-suite"
     sql = " ".join(str(c.args[0]) for c in cur.execute.call_args_list)
-    assert "from public.test_runs" in sql
+    assert "from public.test_runs" in sql and "r.org_id=p.org_id" in sql
 
 
 def test_approve_without_run_leaves_project_none():

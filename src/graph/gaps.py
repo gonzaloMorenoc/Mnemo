@@ -161,6 +161,7 @@ _SQL_RIESGO_SIN_MITIGACION = """
           select 1 from public.qa_knowledge m
           where m.org_id = %s
             and m.domain = k.domain
+            and (m.project is null or m.project = k.project)
             and m.kind in ('leccion', 'patron')
             and m.status = 'activo'
       )

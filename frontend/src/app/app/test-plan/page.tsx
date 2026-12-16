@@ -1,5 +1,7 @@
 "use client";
 
+import { useActiveProject } from "@/components/providers/project-provider";
+
 import { useState, useEffect } from "react";
 import { useMutation } from "@tanstack/react-query";
 import { toast } from "sonner";
@@ -178,10 +180,12 @@ function CasePlaywrightSection({ tc, accessToken, activeOrgId, styleSample }: Ca
 export default function TestPlanPage() {
   const { activeOrgId } = useActiveOrg();
   // Cambiar de cliente descarta el borrador, adjuntos y mutaciones pendientes.
-  return <OrganizationPlan key={activeOrgId} />;
+  const { activeProject } = useActiveProject();
+  return <OrganizationPlan key={JSON.stringify([activeOrgId, activeProject])} />;
 }
 
 function OrganizationPlan() {
+  const { activeProject } = useActiveProject();
   const { accessToken } = useAuth();
   const { activeOrgId, isLoading } = useActiveOrg();
 
@@ -209,6 +213,7 @@ function OrganizationPlan() {
   function buildFormData(): FormData {
     const form = new FormData();
     form.append("org_id", activeOrgId ?? "");
+    if (activeProject) form.append("project", activeProject);
     form.append("case_format", caseFormat);
     if (inputMode === "texto" && huText.trim()) {
       form.append("hu_text", huText.trim());
