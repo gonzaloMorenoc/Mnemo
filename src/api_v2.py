@@ -39,7 +39,7 @@ from src.config import (CI_MAX_BODY_BYTES, CI_SERVICE_ORG_ID, CI_SERVICE_USER_ID
                         MNEMO_VERSION, multi_tenant_enabled)
 from src.actions.ai_repair import AIRepairActuator
 from src.actions.quarantine import QuarantineActuator
-from src.actions.repository import ActionRepository
+from src.actions.repository import ActionRepository, StaleTriageError
 from src.actions.selfheal.selfheal import SelfHealActuator
 from src.actions.service import ActionService
 from src.actions.ticket import TicketActuator
@@ -1527,6 +1527,8 @@ def propose_actions_v2(
     bind_llm_org_of("test_runs", run_id)
     try:
         return ProposeActionsResponse(**service.propose_actions(user_id=user.user_id, run_id=run_id))
+    except StaleTriageError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
     except psycopg.Error as exc:
         raise HTTPException(status_code=502, detail="Database error") from exc
 

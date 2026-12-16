@@ -219,3 +219,10 @@ def test_get_github_integration_non_member_403():
     integ = MagicMock()
     integ.get_github_config.side_effect = PermissionError("nope")
     assert _client(integrations=integ).get("/v2/integrations/github?org_id=o1").status_code == 403
+
+
+def test_propose_reports_replaced_triage():
+    service = MagicMock()
+    service.propose_actions.side_effect = api_v2.StaleTriageError("Triaje sustituido")
+    response = _client(service=service).post("/v2/actions/run/r1/propose")
+    assert response.status_code == 409

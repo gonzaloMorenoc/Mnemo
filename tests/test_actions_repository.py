@@ -172,3 +172,26 @@ def test_get_selfheal_context_returns_error_and_doms(repo, org):
     assert ctx["file"] == "tests/co.spec.ts"
     import uuid as _uuid
     assert repo.get_selfheal_context(user_id=str(_uuid.uuid4()), failure_id=fid) is None
+
+
+def test_stale_batch_cannot_remove_current_actions(repo, arepo, org):
+    from src.actions.repository import StaleTriageError
+    from src.triage.service import TriageService
+
+    run, old, _ = _resolved_verdict(repo, org["user_id"], org["org_id"])
+    args = dict(**org, run_id=run)
+    read = dict(user_id=org["user_id"], run_id=run)
+    stale = {"triage_verdict_id": old, "kind": "ticket", "payload": {}}
+    assert arepo.save_actions(**args, actions=[stale]) == 1
+    TriageService(repo=repo).triage_run(**read)
+    new = repo.get_triage_for_run(**read)[0]["id"]
+    current = {**stale, "triage_verdict_id": new}
+    assert arepo.save_action_counts(**args, actions=[current]) == {"ticket": 1}
+    before = arepo.get_actions(**org, status="proposed")
+    assert len(before) == 1 and before[0]["triage_verdict_id"] == new
+    for batch in ([stale], [current, stale], [stale, current]):
+        with pytest.raises(StaleTriageError):
+            arepo.save_actions(**args, actions=batch)
+        assert arepo.get_actions(**org, status="proposed") == before
+    assert arepo.save_actions(**args, actions=[]) == 0
+    assert arepo.get_actions(**org, status="proposed") == before
