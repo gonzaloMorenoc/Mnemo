@@ -7,7 +7,8 @@ from psycopg.rows import dict_row
 from src.config import DATABASE_URL, MAX_SEMANTIC_DISTANCE
 from src.db.pool import get_pool
 from src.defects.embedder import get_shared_embedder
-from src.knowledge.insights import load_insights
+from src.knowledge.insights import load_insights, load_window
+from src.testplan.regression import recommend
 from src.knowledge.chunk_store import chunk_embeddings, chunks_table_exists, replace_chunks, search_sql
 from src.knowledge.chunking import embedding_text  # noqa: F401 — re-export histórico
 
@@ -204,6 +205,14 @@ class QaKnowledgeRepository:
         cur.execute("select 1 from public.projects p join public.memberships m on m.org_id=p.org_id"
                     " where p.org_id=%s and p.key=%s and m.user_id=%s", (org_id, project, user_id))
         return cur.fetchone() is not None
+
+    def regression(self, *, user_id, org_id, project, story, changes, limit):
+        with self._connect() as conn, conn.cursor() as cur:
+            if not self._can_review(cur, user_id, org_id, project):
+                return None
+            items, results, partial = load_window(cur, org_id=org_id, project=project)
+        return recommend(items, results, project=project, story=story, changes=changes,
+                         limit=limit, partial=partial)
 
     def insights(self, *, user_id: str, org_id: str, project: str, days: int):
         with self._connect() as conn, conn.cursor() as cur:

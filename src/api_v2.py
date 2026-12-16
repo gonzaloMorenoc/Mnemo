@@ -118,6 +118,7 @@ from src.multitenant_models import (
     JoinOrgRequest,
     IngestTokenCreateRequest,
     KnowledgeAskRequest,
+    RegressionRequest,
     KnowledgeCreateRequest,
     KnowledgeImportRequest,
     KnowledgeImportResponse,
@@ -2049,6 +2050,21 @@ def import_knowledge(
     except psycopg.Error as exc:
         raise HTTPException(status_code=502, detail="Database error") from exc
     return KnowledgeImportResponse(**out)
+
+
+@router.post("/test-plan/regression")
+def recommend_regression(
+    req: RegressionRequest,
+    user: AuthenticatedUser = Depends(get_current_user),
+    repo: QaKnowledgeRepository = Depends(get_knowledge_repo),
+) -> Dict[str, Any]:
+    try:
+        report = repo.regression(user_id=user.user_id, **req.model_dump())
+    except psycopg.Error as exc:
+        raise HTTPException(status_code=502, detail="No se pudo consultar el historial de pruebas") from exc
+    if report is None:
+        raise HTTPException(status_code=404, detail="Proyecto no disponible")
+    return report
 
 
 @router.get("/knowledge/insights")

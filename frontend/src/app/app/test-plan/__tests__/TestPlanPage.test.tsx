@@ -28,13 +28,14 @@ vi.mock("@/components/providers/org-provider", () => ({
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 
 vi.mock("@/lib/api/endpoints", () => ({
+  recommendRegression: vi.fn(),
   generateTestPlan: vi.fn(),
   exportTestPlanXray: vi.fn(),
   generatePlaywrightTest: vi.fn(),
   openAutomationPr: vi.fn(),
 }));
 
-import { generateTestPlan, exportTestPlanXray, generatePlaywrightTest, openAutomationPr } from "@/lib/api/endpoints";
+import { recommendRegression, generateTestPlan, exportTestPlanXray, generatePlaywrightTest, openAutomationPr } from "@/lib/api/endpoints";
 import { ApiClientError } from "@/lib/api/client";
 import { toast } from "sonner";
 import TestPlanPage from "@/app/app/test-plan/page";
@@ -609,4 +610,43 @@ it("envía el proyecto y descarta el plan al cambiarlo dentro de la organizació
   ui.rerender(page());
   expect(screen.queryByText("Happy path checkout")).not.toBeInTheDocument();
   expect(screen.getByPlaceholderText(/pega aquí la historia/i)).toHaveValue("");
+});
+
+
+it("prioriza pruebas del proyecto, muestra evidencia y limpia los resultados al cambiar el diff", async () => {
+  mockProject = "checkout";
+  vi.mocked(recommendRegression).mockResolvedValue({
+    project: mockProject, matched: 1, partial: true, observed: 1, unlinked: [], unlinked_count: 0,
+    recommendations: [{ name: "testCard", score: 33, matches: ["card"], observed: true, sources: [],
+      weights: { name: 18, latest: 15, memory: 0, recurrence: 0, file: 0 },
+      runs: 2, failures: 1, status: "fail", last_run_id: "r1", last_seen: "2026-12-01" }],
+  });
+  const client = new QueryClient();
+  const page = () => <QueryClientProvider client={client}><TestPlanPage /></QueryClientProvider>;
+  const ui = render(page());
+  fireEvent.change(screen.getByPlaceholderText(/pega aquí la historia/i), { target: { value: "Pago" } });
+  fireEvent.click(screen.getByText("Priorizar regresión"));
+  expect(screen.getByLabelText("Historia o cambio funcional")).toHaveValue("Pago");
+  const diff = screen.getByLabelText("Rutas de archivos o diff de Git");
+  fireEvent.change(diff, { target: { value: "src/card.ts" } });
+  fireEvent.click(screen.getByText("Recomendar pruebas"));
+  expect(await screen.findByText("1. testCard")).toBeInTheDocument();
+  expect(recommendRegression).toHaveBeenCalledWith("tok", {
+    org_id: "o1", project: "checkout", story: "Pago", changes: "src/card.ts", limit: 10,
+  });
+  expect(screen.getByText(/Historial parcial/)).toBeInTheDocument();
+  expect(screen.getByText(/Último resultado \+15/)).toBeInTheDocument();
+  fireEvent.change(diff, { target: { value: "src/stock.ts" } });
+  expect(screen.queryByText("1. testCard")).not.toBeInTheDocument();
+  mockProject = "stock";
+  ui.rerender(page());
+  fireEvent.click(screen.getByText("Priorizar regresión"));
+  expect(screen.getByLabelText("Rutas de archivos o diff de Git")).toHaveValue("");
+});
+
+it("no recomienda sin proyecto activo", () => {
+  renderWithClient(<TestPlanPage />);
+  fireEvent.click(screen.getByText("Priorizar regresión"));
+  expect(screen.getByText(/Selecciona un proyecto en la cabecera/)).toBeInTheDocument();
+  expect(recommendRegression).not.toHaveBeenCalled();
 });

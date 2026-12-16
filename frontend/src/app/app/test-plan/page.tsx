@@ -1,5 +1,6 @@
 "use client";
 
+import { RegressionPanel } from "./RegressionPanel";
 import { useActiveProject } from "@/components/providers/project-provider";
 
 import { useState, useEffect } from "react";
@@ -189,6 +190,7 @@ function OrganizationPlan() {
   const { accessToken } = useAuth();
   const { activeOrgId, isLoading } = useActiveOrg();
 
+  const [regression, setRegression] = useState<boolean | null>(null);
   const [inputMode, setInputMode] = useState<InputMode>("texto");
   const [caseFormat, setCaseFormat] = useState<CaseFormat>("steps");
   const [huText, setHuText] = useState("");
@@ -341,6 +343,17 @@ function OrganizationPlan() {
         <p className="text-sm text-zinc-500">Genera un plan de pruebas a partir de la historia de usuario y de la memoria de tu equipo (riesgos, lecciones y bugs previos), con citas.</p>
       </div>
 
+      <div className="flex flex-wrap gap-2">
+        <Button size="sm" variant={!regression ? "default" : "outline"} aria-pressed={!regression}
+          onClick={() => setRegression((v) => v === null ? null : false)}>Diseñar casos</Button>
+        <Button size="sm" variant={regression ? "default" : "outline"} aria-pressed={!!regression}
+          onClick={() => setRegression(true)}>Priorizar regresión</Button>
+      </div>
+      {regression !== null && <div hidden={!regression}>
+        <RegressionPanel orgId={activeOrgId} project={activeProject} token={accessToken}
+          initialStory={inputMode === "texto" ? huText : ""} />
+      </div>}
+      <div hidden={!!regression} className="space-y-8">
       {/* Input form */}
       <Card className="max-w-2xl">
         <CardHeader>
@@ -675,6 +688,7 @@ function OrganizationPlan() {
           )}
         </div>
       )}
+      </div>
     </div>
   );
 }

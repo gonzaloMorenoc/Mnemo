@@ -529,3 +529,27 @@ export interface KnowledgeInsightsReport {
     }[];
   })[];
 }
+
+export interface RegressionReport {
+  project: string;
+  partial: boolean;
+  observed: number;
+  matched: number;
+  unlinked_count: number;
+  unlinked: KnowledgeReference[];
+  recommendations: {
+    name: string;
+    score: number;
+    matches: string[];
+    weights: { file: number; memory: number; name: number; latest: number; recurrence: number };
+    sources: (KnowledgeReference & {
+      kind: string; rule: "path" | "topic" | "text"; via: "tag" | "family"; matches: string[]; points: number;
+    })[];
+    observed: boolean;
+    runs: number;
+    failures: number;
+    last_run_id: string | null;
+    last_seen: string | null;
+    status: "pass" | "fail" | "flaky" | "skipped" | "unknown";
+  }[];
+}

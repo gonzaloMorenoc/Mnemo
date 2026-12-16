@@ -34,6 +34,7 @@ import type {
   TokenScope,
   KnowledgeAnswer,
   KnowledgeInsightsReport,
+  RegressionReport,
   KnowledgeImportResult,
   KnowledgeItem,
   KnowledgeProposal,
@@ -316,6 +317,12 @@ export function rejectKnowledgeProposal(token: string, proposalId: string, reaso
   return apiRequest<{ rejected: boolean }>(
     `/api/v2/knowledge/proposals/${encodeURIComponent(proposalId)}/reject`, "POST",
     { token, body: { reason } });
+}
+
+export function recommendRegression(token: string, body: {
+  org_id: string; project: string; story: string; changes: string; limit: number;
+}) {
+  return apiRequest<RegressionReport>("/api/v2/test-plan/regression", "POST", { token, body });
 }
 
 export function generateTestPlan(token: string, form: FormData) {

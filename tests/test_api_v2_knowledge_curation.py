@@ -114,3 +114,18 @@ def test_insights_require_project_and_read_only_current_user():
     repo.insights.assert_called_once_with(user_id="user-1", org_id="o", project="A", days=90)
     repo.insights.return_value = {"analyzed": 1}
     assert client.get(url + "&project=A").json() == {"analyzed": 1}
+
+
+def test_regression_requires_change_and_project_and_validates_limit():
+    repo = MagicMock()
+    client = make_client(repo)
+    url = "/v2/test-plan/regression"
+    payload = {"org_id": "o", "project": "A", "story": "Pagos"}
+    for change in ({"project": " "}, {"story": " "}, {"limit": 51}, {"changes": "x" * 60001}):
+        assert client.post(url, json={**payload, **change}).status_code == 422
+    repo.regression.assert_not_called()
+    repo.regression.return_value = None
+    assert client.post(url, json=payload).status_code == 404
+    repo.regression.assert_called_once_with(user_id="user-1", **payload, changes="", limit=10)
+    repo.regression.return_value = {"matched": 0}
+    assert client.post(url, json=payload).json() == {"matched": 0}
