@@ -107,3 +107,23 @@ def test_project_insights_scope_evidence_and_detect_post_change_failure(org):
     impact, = report["impacts"]
     assert impact["fields"] == ["approach"]
     assert impact["risk_count"] == 1 and impact["tests"][0]["state"] == "fail"
+
+
+def test_regression_isolates_project_history_and_returns_only_real_evidence(org):
+    repo = QaKnowledgeRepository(DBURL, Mock())
+    repo.embedder.embed.return_value = [1.0] + [0.0] * 383
+    repo.create_item(**org, kind="riesgo", title="Pago", project="A",
+                     tags=["path:src/pay.ts", "test:card"])
+    with psycopg.connect(DBURL) as conn:
+        for project, name in [("A", "card"), ("B", "pay_foreign")]:
+            run = conn.execute("insert into public.test_runs(org_id,project,source)"
+                               " values (%s,%s,'junit') returning id", (org["org_id"], project)).fetchone()[0]
+            conn.execute("insert into public.failures(run_id,org_id,test_name,fingerprint,file,message)"
+                         " values (%s,%s,%s,'f','src/pay.ts','failed')", (run, org["org_id"], name))
+    args = dict(**org, project="A", story="", changes="src/pay.ts", limit=10)
+    assert repo.regression(**{**args, "user_id": str(uuid.uuid4())}) is None
+    report = repo.regression(**args)
+    assert report["observed"] == report["matched"] == 1
+    row, = report["recommendations"]
+    assert row["name"] == "card" and row["status"] == "fail"
+    assert row["sources"][0]["matches"] == ["src/pay.ts"] and row["weights"]["file"]

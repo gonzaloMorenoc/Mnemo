@@ -325,10 +325,43 @@ Además de `generate`, las propuestas nacen automáticamente al calcular una cau
 
 | Método | Ruta | Descripción | Auth |
 |---|---|---|---|
+| `POST` | `/v2/test-plan/regression` | JSON con `org_id`, `project`, `story?`, `changes?` y `limit?`. Requiere historia o cambios. Devuelve 404 para proyectos no disponibles y 422 para entradas inválidas | JWT + miembro |
 | `POST` | `/v2/test-plan/generate` | Multipart: `org_id`, `project` opcional, `case_format` (`manual` por defecto, alias `steps`, o `gherkin`) y la historia de usuario con prioridad `hu_text` > `jira_url` > `file`. → `{plan, citations}`. El plan incluye `origin_org_id`. 400 si no hay HU o está vacía; 403 si no es miembro. Sin LLM devuelve un plan de respaldo con las fuentes | JWT + miembro |
 | `POST` | `/v2/test-plan/export/xray` | `{org_id, plan, case_format, project_key}` → `{keys}`. 403 si falta `plan.origin_org_id`, difiere del destino o falta acceso. Regenerar planes antiguos. 503 si Xray no está configurado, 502 si falla el import | JWT + miembro |
 
 La integración Xray vive en `org_integrations` con `provider='xray'` (migración `019`). No tiene endpoints de configuración propios: solo se usa desde el export.
+
+---
+
+### Priorizar regresión
+
+Selecciona un proyecto y abre **Plan de pruebas → Priorizar regresión**. El primer acceso copia la historia introducida en modo texto. Puedes combinarla con rutas relativas al repositorio, una por línea, o pegar un diff unificado. El servidor analiza texto, sin ejecutar el código, persistir el diff en la memoria ni enviarlo a un modelo.
+
+```json
+{
+  "org_id": "00000000-0000-0000-0000-000000000001",
+  "project": "checkout",
+  "story": "Limitar los intentos de pago",
+  "changes": "src/checkout/payment.ts",
+  "limit": 10
+}
+```
+
+En una ficha activa de riesgo del proyecto, añade las etiquetas `path:src/checkout/payment.ts` y `test:login_otp`. Con la petición anterior, la coincidencia de ruta aporta 50 puntos, la etiqueta suma 10 y el tipo de riesgo añade otros 10. Si el último resultado fue un fallo y no hay más señales, la prueba obtiene 85 puntos.
+
+| Componente de `weights` | Regla |
+|---|---|
+| `file` | 65 por coincidencia exacta con el archivo de una prueba que falló en el proyecto |
+| `memory` | Solo la mejor ficha. 50 por ruta explícita, 32 por término en título, dominio o etiquetas, o 20 por dos términos en el cuerpo. Suma 10 por vínculo explícito o 5 por familia de defectos y 10 si es un riesgo |
+| `name` | 18 por término coincidente con el nombre de la prueba, hasta 36 |
+| `latest` | 15 por fallo, 8 por intermitencia o 4 por omisión |
+| `recurrence` | 2 por cada ejecución fallida adicional, hasta 10 |
+
+El historial solo refuerza candidatas relacionadas por archivo, memoria o nombre. Se agrupan resultados por nombre de prueba y ejecución, con prioridad para el fallo en caso de discrepancia. Las coincidencias de texto separan identificadores camelCase y omiten acentos, palabras comunes y términos cortos. El método no analiza dependencias del código. Los puntos son una heurística de ordenación, sin calibración probabilística.
+
+La respuesta incluye `recommendations` por puntuación descendente y nombre como desempate, hasta tres fichas con revisión por prueba, `observed` (nombres vistos), `matched` (total antes del límite), `partial`, `unlinked_count` y hasta diez fichas relevantes sin vínculo en `unlinked`. La interfaz permite descargar este JSON. Un resultado vacío requiere revisar la cobertura.
+
+**Límites y ámbito.** Se admiten 10.000 caracteres de historia, 60.000 de cambios y entre 1 y 50 recomendaciones (10 por defecto). Se usa la misma ventana que Revisión de la memoria. Solo participan fichas activas del proyecto y compartidas, salvo contactos y datos de prueba. Las etiquetas de fichas compartidas requieren una prueba observada en ese proyecto. Un vínculo exclusivo del proyecto sin historial figura como `observed: false`. Si distintas suites reutilizan un nombre, sus resultados se agrupan. Las asociaciones por familia dependen de fallos registrados. El inventario de archivos indexado por organización queda fuera de esta consulta.
 
 ---
 

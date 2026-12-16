@@ -1,7 +1,7 @@
 import re
 from typing import Annotated, Any, Dict, List, Literal, Optional
 
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, Field, field_validator, model_validator
 
 
 class CreateOrgRequest(BaseModel):
@@ -329,6 +329,20 @@ class KnowledgeSearchRequest(BaseModel):
     k: int = Field(default=8, ge=1, le=100)
     # Filtro opcional por proyecto (clave): lo del proyecto + lo de toda la org.
     project: Optional[str] = Field(default=None, max_length=200)
+
+
+class RegressionRequest(BaseModel):
+    org_id: str = Field(min_length=1, max_length=100)
+    project: str = Field(min_length=1, max_length=300)
+    story: str = Field(default="", max_length=10000)
+    changes: str = Field(default="", max_length=60000)
+    limit: int = Field(default=10, ge=1, le=50)
+
+    @model_validator(mode="after")
+    def require_change(self):
+        if not self.project.strip() or not (self.story.strip() or self.changes.strip()):
+            raise ValueError("Selecciona proyecto e indica una historia o cambios de código")
+        return self
 
 
 class KnowledgeAskRequest(BaseModel):
