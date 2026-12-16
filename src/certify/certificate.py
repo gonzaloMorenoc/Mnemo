@@ -73,15 +73,16 @@ def compute_verdict(verdicts: List[Dict[str, Any]], confidence: str = "high",
         return "no-apto"
     if manifest and manifest.get("part_count", 0) > len(manifest.get("parts", {})):
         return "sin_confirmar"
+    # Una reserva no puede ocultar un fallo pendiente de triaje.
+    if manifest is not None:
+        counts = (manifest.get(k, 0) for k in ("total", "passed", "failed", "skipped", "flaky"))
+        if manifest.get("complete") is not True or not valid_counts(*counts):
+            return "sin_confirmar"
+        if manifest.get("failed", 0) > len(verdicts):
+            return "sin_confirmar"
     if any(v.get("category") in ("real", "maintenance") for v in verdicts):
         return "apto-con-reservas"
-    # Run limpio (sin fallos accionables triados): exigir manifiesto completo para firmar verde.
-    if not manifest or manifest.get("complete") is not True:
-        return "sin_confirmar"
-    if not valid_counts(*(manifest.get(k, 0) for k in ("total", "passed", "failed", "skipped", "flaky"))):
-        return "sin_confirmar"
-    # No basta con que se haya triado un subconjunto de los fallos.
-    if manifest.get("failed", 0) > len(verdicts):
+    if manifest is None:
         return "sin_confirmar"
     # Invariante estructural: si la IA asistió alguna categoría (desempate LLM,
     # R6), el acta NUNCA es un "apto" rotundo — a lo sumo "apto-con-reservas",

@@ -163,3 +163,16 @@ def test_calibrated_gate_blocks_skipped_legacy_run():
     result = svc.publish(user_id="u", run_id="r")
     assert result["verdict"] == "sin_confirmar"
     assert host.publish_check_run.call_args.kwargs["conclusion"] == "failure"
+
+
+@pytest.mark.parametrize("category,rule,expected", [
+    ("maintenance", "R3", "sin_confirmar"),
+    ("real", "R4_real_recurrent", "sin_confirmar"),
+    ("infra", "R2", "sin_confirmar"),
+    ("real", "R5_real_novel", "no-apto"),
+])
+def test_partial_triage_blocks_even_with_reservations(category, rule, expected):
+    meta = {**_META, "manifest": {"total": 2, "failed": 2, "complete": True}}
+    svc, host, _ = _service(meta=meta, verdicts=[_v(category, rule=rule)])
+    assert svc.publish(user_id="u", run_id="r")["verdict"] == expected
+    assert host.publish_check_run.call_args.kwargs["conclusion"] == "failure"

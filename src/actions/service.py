@@ -87,10 +87,11 @@ class ActionService:
                 "triage_verdict_id": v["verdict_id"], "kind": proposal.kind,
                 "payload": proposal.payload, "summary": proposal.summary,
             })
-            counts[proposal.kind] = counts.get(proposal.kind, 0) + 1
         if proposals and org_id:
-            self.actions_repo.save_actions(user_id=user_id, org_id=org_id,
-                                           run_id=run_id, actions=proposals)
+            saved = self.actions_repo.save_action_counts(user_id=user_id, org_id=org_id,
+                                                         run_id=run_id, actions=proposals)
+            counts.update(saved)
+            counts["skipped"] += len(proposals) - sum(saved.values())
         return counts
 
     def _context_for(self, user_id: str, verdict: Dict[str, Any],

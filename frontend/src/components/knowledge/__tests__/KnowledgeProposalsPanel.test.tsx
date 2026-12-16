@@ -32,11 +32,11 @@ const IMPORTED: KnowledgeProposal = {
   project: "PAY", title: "Cobro duplicado",
 };
 
-function renderPanel() {
+function renderPanel(activeProject = "") {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
     <QueryClientProvider client={client}>
-      <KnowledgeProposalsPanel orgId="o1" />
+      <KnowledgeProposalsPanel orgId="o1" activeProject={activeProject} />
     </QueryClientProvider>,
   );
 }
@@ -47,6 +47,18 @@ afterEach(() => {
 });
 
 describe("KnowledgeProposalsPanel", () => {
+  it.each([
+    ["shop", PROPOSAL.title, IMPORTED.title],
+    ["PAY", IMPORTED.title, PROPOSAL.title],
+  ])("muestra solo las propuestas de %s", async (project, visible, hidden) => {
+    vi.mocked(endpoints.listKnowledgeProposals).mockResolvedValue([
+      { ...PROPOSAL, run_id: "r1", project: "shop" }, IMPORTED,
+    ]);
+    renderPanel(project);
+    expect(await screen.findByDisplayValue(visible)).toBeInTheDocument();
+    expect(screen.queryByDisplayValue(hidden)).not.toBeInTheDocument();
+  });
+
   it("mientras carga no dice «No hay propuestas pendientes»", () => {
     vi.mocked(endpoints.listKnowledgeProposals).mockReturnValue(new Promise(() => {}));
     renderPanel();

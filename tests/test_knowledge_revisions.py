@@ -37,6 +37,31 @@ def org():
         conn.commit()
 
 
+def test_auto_proposal_follows_run_project_through_approval(org):
+    embedder = Mock()
+    embedder.embed.return_value = [1.0] + [0.0] * 383
+    repo = KnowledgeProposalRepository(DBURL, embedder)
+    with psycopg.connect(DBURL) as conn:
+        fid = conn.execute("insert into public.defect_families(scope, org_id, signature, title)"
+                           " values ('org', %s, 'sig', 'Error') returning id", (org["org_id"],)).fetchone()[0]
+        runs = [conn.execute("insert into public.test_runs(org_id, project, source)"
+                             " values (%s,%s,'playwright') returning id",
+                             (org["org_id"], project)).fetchone()[0] for project in ("A", "B")]
+    fields = dict(kind="leccion", title="Timeout", challenge=None, approach=None,
+                  domain=None, outcome=None, tags=[])
+    for run, project in zip(runs, ("A", "B")):
+        row = repo.upsert_proposal(**org, defect_family_id=str(fid), run_id=str(run),
+                                   created_by=org["user_id"], **fields)
+        key = dict(user_id=org["user_id"], proposal_id=row["id"])
+        assert row["project"] == project
+        assert repo.get_proposal(**key)["project"] == project
+        assert [p["project"] for p in repo.list_proposals(**org)] == [project]
+    item = repo.approve(**key, **fields)
+    with psycopg.connect(DBURL) as conn:
+        assert conn.execute("select project from public.qa_knowledge where id=%s",
+                            (item["id"],)).fetchone()[0] == "B"
+
+
 def test_edit_history_conflicts_and_erasure(org):
     embedder = Mock()
     embedder.embed.return_value = [1.0] + [0.0] * 383
