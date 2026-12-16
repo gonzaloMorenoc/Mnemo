@@ -139,6 +139,15 @@ def test_diagnostics_preserve_explicit_status(org, monkeypatch):
     }
     assert not report["partial"]
 
+    repo.create_item(**org, kind="riesgo", title="Factura", project="A",
+                     defect_family_id=str(fid), tags=["path:checkout.py"])
+    regression = repo.regression(**org, project="A", story="", changes="checkout.py", limit=10)
+    checkout = next(r for r in regression["recommendations"] if r["name"] == "checkout")
+    assert checkout["runs"] == 1 and checkout["failures"] == 0
+    assert checkout["status"] == "flaky" and checkout["weights"]["latest"] == 8
+    assert checkout["weights"]["file"] and checkout["sources"][0]["via"] == "family"
+    assert not regression["partial"]
+
 
 def test_project_insights_scope_evidence_and_detect_post_change_failure(org):
     repo = QaKnowledgeRepository(DBURL, Mock())

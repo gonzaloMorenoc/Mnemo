@@ -1,4 +1,5 @@
 """Selección explicable de regresión basada en datos del proyecto, sin ejecutar el diff."""
+import codecs
 import re
 import unicodedata
 from collections import defaultdict
@@ -23,22 +24,59 @@ def _terms(text):
     return {w for w in re.findall("[a-z][a-z0-9]*", norm) if 3 <= len(w) <= 48 and w not in _STOP}
 
 
+def _git_path(value):
+    """Git puede entrecomillar rutas y escapar bytes UTF-8 en octal."""
+    if len(value) >= 2 and value.startswith('"') and value.endswith('"'):
+        try:
+            return codecs.escape_decode(value[1:-1].encode())[0].decode()
+        except ValueError:
+            return value
+    return value
+
+
+def _header_paths(header):
+    # Git deja espacios sin comillas. Si la ruta se repite, incluso " b/" puede
+    # formar parte del nombre, por lo que primero comprobamos el separador central.
+    mid = len(header) // 2
+    if header[mid:mid + 3] == " b/" and header.startswith("a/") and header[2:mid] == header[mid + 3:]:
+        return (header[2:mid],)
+    if header.startswith('"'):
+        match = re.match(r'"(?:\\.|[^"\\])*" ', header)
+        if not match:
+            return ()
+        split = match.end() - 1
+    else:
+        split = header.find(' "b/')
+        if split < 0:
+            split = header.find(" b/")
+        if split < 0:
+            return ()
+    old, new = _git_path(header[:split]), _git_path(header[split + 1:])
+    if old.startswith("a/") and new.startswith("b/"):
+        return old[2:], new[2:]
+    return ()
+
+
 def _change(changes):
     paths, lines = set(), []
-    diff = any(line.startswith(("diff --git ", "@@ ", "+++ ", "--- ")) for line in changes.splitlines())
-    for line in changes.splitlines():
-        if line.startswith(("rename from ", "rename to ")):
-            path = line.split(" ", 2)[2].strip()
+    raw = changes.splitlines()
+    diff = any(line.startswith(("diff --git ", "@@ ", "+++ ", "--- ")) for line in raw)
+    for line in raw:
+        if line.startswith("diff --git "):
+            names = _header_paths(line.removeprefix("diff --git "))
+        elif line.startswith(("rename from ", "rename to ", "copy from ", "copy to ")):
+            names = (_git_path(line.split(" ", 2)[2]),)
         elif line.startswith(("+++ ", "--- ")):
-            path = re.sub(r"^[ab]/", "", line[4:].split("\t")[0].strip())
+            names = (re.sub(r"^[ab]/", "", _git_path(line[4:].split("\t")[0])),)
         elif not diff:
-            path = line.strip()
+            names = (line.strip(),)
         else:
             if line.startswith(("+", "-")):
                 lines.append(line[1:])
             continue
-        if path and path != "/dev/null":
-            paths.add(path.replace("\\", "/").removeprefix("./"))
+        for path in names:
+            if path and path != "/dev/null":
+                paths.add(path.replace("\\", "/").removeprefix("./"))
     return paths, _terms(" ".join([*paths, *lines]))
 
 

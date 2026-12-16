@@ -1,4 +1,6 @@
-from src.testplan.regression import recommend
+import pytest
+
+from src.testplan.regression import _change, recommend
 
 
 def item(key="k", **values):
@@ -52,3 +54,26 @@ def test_limit_stable_order_evidence_and_unlinked():
     assert len(report["recommendations"]) == 1 and report["recommendations"][0]["name"] == "retryAlpha"
     assert report["unlinked_count"] == 1
     assert not recommend([], results, story="Como usuario quiero", project="A")["recommendations"]
+
+
+@pytest.mark.parametrize("path", ["public/logo.png", "public/my logo.png", "a/img b/mark.png"])
+def test_git_headers_keep_explicit_path_recommendations(path):
+    header = f"diff --git a/{path} b/{path}\n"
+    items = [item(tags=[f"path:{path}", "test:checkLogo"])]
+    expected = recommend(items, [], project="A", changes=path)
+    assert expected["recommendations"][0]["sources"][0]["rule"] == "path"
+    for patch in (
+        header + f"--- a/{path}\t\n+++ b/{path}\t\n@@ -1 +1 @@\n-old\n+new",
+        header + f"index abc..def 100644\nBinary files a/{path} and b/{path} differ",
+        header + "old mode 100644\nnew mode 100755",
+    ):
+        assert _change(patch)[0] == {path}
+        assert recommend(items, [], project="A", changes=patch) == expected
+
+
+def test_git_quoted_names_and_renames_keep_real_directories():
+    assert _change(r'diff --git "a/caf\303\251.png" "b/caf\303\251.png"')[0] == {"café.png"}
+    rename = ("diff --git a/a/old name b/b/new name\n"
+              "rename from a/old name\nrename to b/new name\n")
+    assert _change(rename)[0] == {"a/old name", "b/new name"}
+    assert _change("--- /dev/null\n+++ b/b/new name\t")[0] == {"b/new name"}
