@@ -148,3 +148,16 @@ def test_familias_de_un_run_por_numero_de_fallos(seeded):
 def test_org_de_una_familia(seeded):
     assert _repo().org_of_family(seeded["fams"]["pago"]) == seeded["org"]
     assert _repo().org_of_family(str(uuid.uuid4())) is None
+
+
+def test_run_scopes_shared_family_and_omits_foreign_lessons(seeded):
+    with _conn() as conn:
+        conn.execute("update public.qa_knowledge set project='app' where org_id=%s and title='Lección 1'",
+                     (seeded["org"],))
+    login, pago = _repo().for_run(user_id=seeded["pablo"], run_id=seeded["runs"][0])
+    assert login.title == "Familia compartida"
+    assert login.projects == ("web",) and login.runs == 2
+    assert [lesson.title for lesson in login.lessons] == ["Lección 2"]
+    assert pago.reason
+    assert _repo().load(user_id=seeded["pablo"], org_id=seeded["org"],
+                        family_ids=[pago.family_id], project="app") == []

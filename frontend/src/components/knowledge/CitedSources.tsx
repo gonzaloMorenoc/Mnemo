@@ -20,7 +20,7 @@ export function CitedSources({ citations, sources = [] }: {
             <Badge variant={s.type === "knowledge" ? "default" : "user"} className="shrink-0">
               {s.type === "knowledge" ? "Conocimiento" : "Defecto"}
             </Badge>
-            <span>{s.title}</span>
+            <span>{s.title}{s.revision && <small> · v{s.revision}</small>}</span>
           </li>
         ))}
       </ul>

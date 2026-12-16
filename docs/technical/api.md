@@ -262,12 +262,19 @@ Se verifica por la misma puerta pública que el acta de release. Las actas v2 co
 | `POST` | `/v2/knowledge` | Crea un ítem: `{org_id, kind, title, challenge?, approach?, outcome?, domain?, tags[], project?, defect_family_id?, run_id?}`. 400 si el kind no es válido; 403 si no es miembro | JWT + miembro |
 | `GET` | `/v2/knowledge?org_id=&kind=&domain=&project=&status=&defect_family_id=` | Lista ítems (filtros opcionales) | JWT + miembro |
 | `GET` | `/v2/knowledge/{item_id}?org_id=` | Un ítem; `org_id` es obligatorio (422 si falta); 404 si no existe | JWT + miembro |
-| `PATCH` | `/v2/knowledge/{item_id}` | `{org_id, …campos}`: edita `kind`, `title`, `challenge`, `approach`, `outcome`, `domain`, `tags`, `project` o `status` (`activo` / `obsoleto`). 404 si no existe o sin permiso | JWT + autor, u owner/admin |
-| `DELETE` | `/v2/knowledge/{item_id}?org_id=` | Borrado duro → `{deleted: true}`; misma autoridad que la edición | JWT + autor, u owner/admin |
+| `GET` | `/v2/knowledge/{item_id}/revisions?org_id=` | Historial descendente con `revision`, `recorded_at`, `actor_id` y `content`. 404 si no está disponible | JWT + miembro |
+| `PATCH` | `/v2/knowledge/{item_id}` | `{org_id, expected_revision?, …campos}` edita `kind`, `title`, `challenge`, `approach`, `outcome`, `domain`, `tags`, `project` o `status` (`activo` / `obsoleto`). 404 si no existe o sin permiso | JWT + autor, u owner/admin |
+| `DELETE` | `/v2/knowledge/{item_id}?org_id=` | Borrado definitivo del ítem y sus revisiones → `{deleted: true}`; misma autoridad que la edición | JWT + autor, u owner/admin |
 | `POST` | `/v2/knowledge/search` | `{org_id, query, k, project?}` (k 1–100, por defecto 8): búsqueda semántica unificada sobre ítems y familias de defecto → `[{id, type: knowledge|defect, title, content, confidence}]` | JWT + miembro |
-| `POST` | `/v2/knowledge/ask` | `{org_id, question, project?}`: respuesta en lenguaje natural citando las fuentes; degrada sin LLM | JWT + miembro (viewer incluido) |
+| `POST` | `/v2/knowledge/ask` | `{org_id, question, project?}`: devuelve `answer`, `citations`, `sources` y `retrieved` de la misma consulta. Incluye la revisión del conocimiento citado | JWT + miembro (viewer incluido) |
 
-**Filtro `project`** (también en `/defects/ask` y en onboarding): el conocimiento de ese proyecto **más el de toda la organización** (`project` null), y las familias de defecto con fallos en runs de ese proyecto (una familia es de la org y puede aparecer en varios). Sin `project`, todo, como antes.
+**Ámbito.** En preguntas, búsqueda semántica, onboarding y planes, `project` incluye el conocimiento del proyecto y el compartido con la organización (`project` nulo). Las búsquedas de defectos con proyecto excluyen familias que también aparecen en otros proyectos. El catálogo de fichas usa coincidencia exacta. La ausencia del filtro permite consultar toda la organización. Para separar clientes con permisos distintos, utiliza organizaciones independientes y destinos de publicación con los mismos participantes.
+
+**Revisiones.** La migración 039 registra una primera versión de los ítems existentes con autor desconocido. El cliente debe reenviar la `revision` leída como `expected_revision` al editar. Un 409 indica que debe consultar la ficha actual y conciliar los cambios. Omitir el campo mantiene compatibilidad con clientes anteriores y solo protege frente a cambios durante la petición. Para borrar un valor opcional envía `null`. Omitirlo lo conserva. Los campos obligatorios y las etiquetas rechazan `null`.
+
+**Evidencia.** Las citas deben pertenecer al contexto de esa petición. Preguntas, onboarding y planes excluyen fichas de tipo `contacto` y `dato_prueba` antes de enviar el contexto al modelo. Una pregunta sin citas válidas devuelve una abstención. Los planes se pueden elaborar solo con la historia de usuario y señalan la falta de respaldo en `gaps`. Verificar los identificadores no demuestra que cada afirmación esté sustentada por el texto.
+
+**Importación.** Desde la migración 040 (PostgreSQL 15 o posterior), una referencia externa se deduplica dentro de su organización y proyecto. Las aprobaciones y rechazos previos se conservan al reimportar en el mismo proyecto. Aplica la migración junto con el cambio del servidor, porque cambia la clave de conflicto del importador.
 
 `kind` ∈ `regla_negocio`, `flujo`, `riesgo`, `glosario`, `leccion`, `reto`, `patron`, `runbook`, `dato_prueba`, `contacto`, `decision`. El contenido de las familias en la búsqueda incluye la razón de la etiqueta humana.
 
@@ -301,7 +308,7 @@ Además de `generate`, las propuestas nacen automáticamente al calcular una cau
 
 | Método | Ruta | Descripción | Auth |
 |---|---|---|---|
-| `POST` | `/v2/test-plan/generate` | Multipart: `org_id`, `case_format` (por defecto `manual`) y la historia de usuario con prioridad `hu_text` > `jira_url` > `file`. → `{plan, citations}`. El plan incluye `origin_org_id`. 400 si no hay HU o está vacía; 403 si no es miembro. Sin LLM devuelve un plan de respaldo con las fuentes | JWT + miembro |
+| `POST` | `/v2/test-plan/generate` | Multipart: `org_id`, `project` opcional, `case_format` (`manual` por defecto, alias `steps`, o `gherkin`) y la historia de usuario con prioridad `hu_text` > `jira_url` > `file`. → `{plan, citations}`. El plan incluye `origin_org_id`. 400 si no hay HU o está vacía; 403 si no es miembro. Sin LLM devuelve un plan de respaldo con las fuentes | JWT + miembro |
 | `POST` | `/v2/test-plan/export/xray` | `{org_id, plan, case_format, project_key}` → `{keys}`. 403 si falta `plan.origin_org_id`, difiere del destino o falta acceso. Regenerar planes antiguos. 503 si Xray no está configurado, 502 si falla el import | JWT + miembro |
 
 La integración Xray vive en `org_integrations` con `provider='xray'` (migración `019`). No tiene endpoints de configuración propios: solo se usa desde el export.

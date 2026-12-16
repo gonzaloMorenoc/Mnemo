@@ -304,7 +304,7 @@ def test_ai_repair_proposal_materializes_via_open_draft_pr():
 
 
 def _real_verdict():
-    return [{"verdict_id": "v2", "category": "real", "org_id": "o", "evidence_bundle": {},
+    return [{"project": "web", "verdict_id": "v2", "category": "real", "org_id": "o", "evidence_bundle": {},
              "test_name": "b", "defect_family_id": "fam"}]
 
 
@@ -322,7 +322,7 @@ def test_el_ticket_recibe_la_memoria_de_la_familia(_private_repo):
     svc.propose_actions(user_id="u", run_id="r")
     _, ctx = ticket.propose.call_args.args
     assert ctx["memory"] == "MEM"
-    assert svc._memory_fn.call_args.kwargs == {"user_id": "u", "org_id": "o", "family_ids": ["fam"]}
+    assert svc._memory_fn.call_args.kwargs == {"user_id": "u", "org_id": "o", "family_ids": ["fam"], "project": "web"}
 
 
 def test_un_fallo_de_la_memoria_no_impide_el_ticket(_private_repo):

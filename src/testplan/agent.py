@@ -1,5 +1,6 @@
 from typing import Any, Dict, List
 
+from src.ai.evidence import model_sources, strings, verified_ids
 from src.ai.generate import generate_structured
 
 _PLAN_SCHEMA = {"summary": "", "systems": (), "risks": (), "preconditions": (), "test_data": (),
@@ -15,10 +16,28 @@ def _fallback(sources: List[Dict[str, Any]]) -> Dict[str, Any]:
             "gaps": ["Plan no generado (LLM no accesible); revisa las fuentes citadas."]}
 
 
+def _valid_case(case: Any, case_format: str) -> bool:
+    if not isinstance(case, dict) or not strings([case.get("title")]):
+        return False
+    if case.get("level") not in ("api", "e2e", "data", "manual"):
+        return False
+    if case.get("priority") not in ("critica", "alta", "media", "baja"):
+        return False
+    if not isinstance(case.get("automatable"), bool):
+        return False
+    if case_format == "gherkin":
+        return bool(strings([case.get("gherkin")])) and "steps" not in case
+    steps = case.get("steps")
+    return (bool(strings(steps)) and steps == strings(steps)
+            and bool(strings([case.get("expected")])) and "gherkin" not in case)
+
+
 def generate_test_plan(*, knowledge_service, user_id: str, org_id: str, hu_text: str,
-                       case_format: str = "manual", provider=None) -> Dict[str, Any]:
+                       case_format: str = "manual", provider=None, project: str | None = None) -> Dict[str, Any]:
     """Plan de pruebas citado desde la memoria. Degrada sin LLM. Nunca lanza."""
-    sources = knowledge_service.search_unified(user_id=user_id, org_id=org_id, query=hu_text, k=8)
+    sources = knowledge_service.search_unified(user_id=user_id, org_id=org_id, query=hu_text, k=8,
+                                               **({"project": project} if project else {}))
+    sources = model_sources(sources)
     context = [{"id": s["id"], "content": f"[{s.get('type')}] {s.get('content')}"} for s in sources]
     fmt = ("cada caso con steps:[] y expected (manual)" if case_format != "gherkin"
            else "cada caso con gherkin: 'Feature/Scenario Given-When-Then' (texto)")
@@ -34,10 +53,16 @@ def generate_test_plan(*, knowledge_service, user_id: str, org_id: str, hu_text:
                               provider=provider, on_failure="none")
     if res is None:
         return _fallback(sources)
-    out: dict = {}
-    for k in _PLAN_SCHEMA:
-        if k == "summary":
-            out[k] = res[k] if isinstance(res.get(k), str) else ""
-        else:
-            out[k] = res[k] if isinstance(res.get(k), list) else []
+    ids = verified_ids(res.get("citations"), sources)
+    cases = res.get("cases")
+    valid = isinstance(cases, list) and all(_valid_case(c, case_format) for c in cases)
+    out = {k: strings(res.get(k)) for k in _PLAN_SCHEMA}
+    out["summary"] = res["summary"] if isinstance(res.get("summary"), str) else ""
+    out["citations"] = ids
+    fields = {"title", "level", "priority", "automatable", "steps", "expected", "gherkin"}
+    out["cases"] = [{k: v for k, v in case.items() if k in fields} for case in cases] if valid else []
+    if not valid:
+        out["gaps"].append("Casos descartados por formato inválido. Regenera el plan.")
+    if not ids:
+        out["gaps"].append("Sin respaldo de la memoria. Revisa la historia y los resultados esperados.")
     return out

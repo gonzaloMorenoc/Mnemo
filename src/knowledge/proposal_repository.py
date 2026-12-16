@@ -161,11 +161,11 @@ class KnowledgeProposalRepository:
                 " (org_id, kind, title, challenge, approach, domain, outcome, tags,"
                 "  created_by, source, external_ref, external_url, project, imported_at)"
                 " values (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s, now())"
-                " on conflict (org_id, external_ref) where external_ref is not null"
+                " on conflict (org_id, external_ref, project) where external_ref is not null"
                 " do update set kind=excluded.kind, title=excluded.title,"
                 "  challenge=excluded.challenge, approach=excluded.approach,"
                 "  domain=excluded.domain, outcome=excluded.outcome, tags=excluded.tags,"
-                "  external_url=excluded.external_url, project=excluded.project,"
+                "  external_url=excluded.external_url,"
                 "  imported_at=now()"
                 " where knowledge_proposals.status='pending'"
                 f" returning {_PROPOSAL_COLS}, (xmax = 0) as created",
@@ -180,7 +180,7 @@ class KnowledgeProposalRepository:
             return {**row, "created": bool(raw[0]["created"])}
 
     def page_ref_status(self, *, user_id: str, org_id: str,
-                        external_ref: str) -> Optional[str]:
+                        external_ref: str, project: Optional[str] = None) -> Optional[str]:
         """Estado de la propuesta de una ref exacta, o None si no existe.
 
         Sirve a la transición de los imports ANTERIORES al seccionado, cuyo ref era
@@ -189,12 +189,12 @@ class KnowledgeProposalRepository:
             if not self._is_member(cur, org_id, user_id):
                 return None
             cur.execute("select status from public.knowledge_proposals"
-                        " where org_id=%s and external_ref=%s", (org_id, external_ref))
+                        " where org_id=%s and external_ref=%s and project is not distinct from %s", (org_id, external_ref, project))
             row = cur.fetchone()
             return row["status"] if row else None
 
     def delete_pending_by_ref(self, *, user_id: str, org_id: str,
-                              external_ref: str) -> bool:
+                              external_ref: str, project: Optional[str] = None) -> bool:
         """Borra la propuesta PENDIENTE de una ref exacta. Devuelve si borró algo.
 
         Se BORRA en vez de marcarse rechazada: un 'rejected' sintético se leería
@@ -204,8 +204,8 @@ class KnowledgeProposalRepository:
             if not self._is_member(cur, org_id, user_id):
                 return False
             cur.execute("delete from public.knowledge_proposals"
-                        " where org_id=%s and external_ref=%s and status='pending'",
-                        (org_id, external_ref))
+                        " where org_id=%s and external_ref=%s and project is not distinct from %s and status='pending'",
+                        (org_id, external_ref, project))
             borradas = cur.rowcount
             conn.commit()
             return borradas > 0

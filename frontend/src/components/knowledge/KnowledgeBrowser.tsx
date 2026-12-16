@@ -5,7 +5,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 
 import { useAuth } from "@/components/providers/auth-provider";
-import { deleteKnowledge, listKnowledge, updateKnowledge } from "@/lib/api/endpoints";
+import { deleteKnowledge, listKnowledge, listKnowledgeRevisions, updateKnowledge } from "@/lib/api/endpoints";
 import type { KnowledgeItem } from "@/lib/api/types";
 import { Badge } from "@/components/ui/badge";
 import { InfoTooltip } from "@/components/ui/InfoTooltip";
@@ -32,17 +32,18 @@ import {
 } from "@/components/ui/alert-dialog";
 import { KIND_OPTIONS, kindLabel } from "@/lib/kinds";
 
-export function KnowledgeBrowser({ orgId }: { orgId: string }) {
+export function KnowledgeBrowser({ orgId, activeProject = "" }: { orgId: string; activeProject?: string }) {
   const { accessToken } = useAuth();
   const qc = useQueryClient();
   const [kind, setKind] = useState("todos");
   const [status, setStatus] = useState("todos");
-  const [project, setProject] = useState("todos");
+  const [project, setProject] = useState(activeProject);
 
   const query = useQuery({
-    queryKey: ["knowledge-browse", orgId, kind, status],
+    queryKey: ["knowledge-browse", orgId, kind, status, project],
     queryFn: () =>
       listKnowledge(accessToken!, orgId, {
+        ...(project ? { project } : {}),
         ...(kind !== "todos" ? { kind } : {}),
         ...(status !== "todos" ? { status } : {}),
       }),
@@ -54,9 +55,9 @@ export function KnowledgeBrowser({ orgId }: { orgId: string }) {
   const items = query.data ?? [];
   // Proyectos presentes en los datos cargados → opciones del filtro (client-side)
   const projects = Array.from(
-    new Set(items.map((i) => i.project).filter((p): p is string => Boolean(p))),
+    new Set([project, ...items.map((i) => i.project)].filter((p): p is string => Boolean(p))),
   ).sort();
-  const visible = project === "todos" ? items : items.filter((i) => i.project === project);
+  const visible = !project ? items : items.filter((i) => i.project === project);
 
   return (
     <Card className="max-w-2xl">
@@ -87,15 +88,15 @@ export function KnowledgeBrowser({ orgId }: { orgId: string }) {
               <SelectItem value="obsoleto">Obsoleto</SelectItem>
             </SelectContent>
           </Select>
-          {projects.length > 0 && (
-            <Select value={project} onValueChange={setProject}>
+          {!activeProject && projects.length > 0 && (
+            <Select value={project ? `p:${project}` : "todos"} onValueChange={(v) => setProject(v.slice(0, 2) === "p:" ? v.slice(2) : "")}>
               <SelectTrigger className="w-[170px]" aria-label="Filtrar por proyecto">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
                 <SelectItem value="todos">Todos los proyectos</SelectItem>
                 {projects.map((p) => (
-                  <SelectItem key={p} value={p}>{p}</SelectItem>
+                  <SelectItem key={p} value={`p:${p}`}>{p}</SelectItem>
                 ))}
               </SelectContent>
             </Select>
@@ -106,7 +107,7 @@ export function KnowledgeBrowser({ orgId }: { orgId: string }) {
         {query.isLoading ? (
           <p className="text-sm text-zinc-500">Cargando…</p>
         ) : visible.length === 0 ? (
-          kind === "todos" && status === "todos" && project === "todos" ? (
+          kind === "todos" && status === "todos" && !project ? (
             <p className="text-sm text-zinc-500">
               La memoria está vacía. Captura tu primer conocimiento en la pestaña
               «Capturar» o aprueba las propuestas de la IA.
@@ -136,7 +137,14 @@ function ItemCard({
   onDone: () => void;
 }) {
   const [editing, setEditing] = useState(false);
-  const [form, setForm] = useState({
+  const [editRevision, setEditRevision] = useState(item.revision);
+  const [expanded, setExpanded] = useState(false);
+  const history = useQuery({
+    queryKey: ["knowledge-revisions", orgId, item.id, item.revision],
+    queryFn: () => listKnowledgeRevisions(token, item.id, orgId),
+    enabled: expanded,
+  });
+  const draft = () => ({
     title: item.title ?? "",
     challenge: item.challenge ?? "",
     approach: item.approach ?? "",
@@ -144,11 +152,12 @@ function ItemCard({
     domain: item.domain ?? "",
     tags: (item.tags ?? []).join(", "),
   });
+  const [form, setForm] = useState(draft);
   const set = (k: keyof typeof form, v: string) => setForm((f) => ({ ...f, [k]: v }));
 
   const update = useMutation({
     mutationFn: (body: Record<string, unknown>) =>
-      updateKnowledge(token, item.id, { org_id: orgId, ...body }),
+      updateKnowledge(token, item.id, { org_id: orgId, expected_revision: editing ? editRevision : item.revision, ...body }),
     onSuccess: () => {
       toast.success("Guardado.");
       setEditing(false);
@@ -199,6 +208,30 @@ function ItemCard({
         <p className="text-sm text-zinc-600 line-clamp-2">{item.challenge}</p>
       )}
 
+      {item.revision && (
+        <button type="button" className="text-xs font-medium text-blue-700 underline"
+          aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>
+          Historial · v{item.revision}
+        </button>
+      )}
+      {expanded && (
+        <div className="max-h-80 space-y-2 overflow-auto rounded-lg bg-zinc-50 p-3 text-sm">
+          {history.isLoading && <p>Cargando historial…</p>}
+          {history.isError && <p role="alert">No se pudo consultar el historial.</p>}
+          {history.data?.map(({ revision, recorded_at, actor_id, content }) => (
+            <details key={revision}>
+              <summary className="cursor-pointer">v{revision} · {content.title} · {content.status}</summary>
+              <p className="break-all text-xs text-zinc-500">
+                {new Date(recorded_at).toLocaleString("es")} · {actor_id ?? "Autor desconocido"}
+              </p>
+              <p>{[content.project, content.domain, kindLabel(content.kind), ...(content.tags ?? [])].filter(Boolean).join(" · ")}</p>
+              {content.challenge && <p className="whitespace-pre-wrap">Reto · {content.challenge}</p>}
+              {content.approach && <p className="whitespace-pre-wrap">Enfoque · {content.approach}</p>}
+              {content.outcome && <p className="whitespace-pre-wrap">Resultado · {content.outcome}</p>}
+            </details>
+          ))}
+        </div>
+      )}
       {editing && (
         <div className="space-y-2">
           <div className="space-y-1.5">
@@ -255,7 +288,7 @@ function ItemCard({
           </>
         ) : (
           <>
-            <Button size="sm" variant="ghost" disabled={busy} onClick={() => setEditing(true)}>
+            <Button size="sm" variant="ghost" disabled={busy} onClick={() => { setForm(draft()); setEditRevision(item.revision); setEditing(true); }}>
               Editar
             </Button>
             <Button
@@ -273,7 +306,7 @@ function ItemCard({
               <AlertDialogContent>
                 <AlertDialogTitle>¿Borrar este conocimiento?</AlertDialogTitle>
                 <AlertDialogDescription>
-                  Borrado definitivo (para errores). Si el conocimiento quedó desfasado,
+                  También se borrará todo el historial. Si el conocimiento quedó desfasado,
                   usa &quot;Marcar obsoleto&quot; — se conserva pero deja de usarse en las respuestas.
                 </AlertDialogDescription>
                 <div className="mt-4 flex justify-end gap-3">

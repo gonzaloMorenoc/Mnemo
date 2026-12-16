@@ -19,12 +19,15 @@ logger = logging.getLogger(__name__)
 _Q_MEMBER = ("select exists (select 1 from public.memberships"
              " where org_id = %(org)s and user_id = %(user)s) as ok")
 
-# Última corrección CON razón que respalda la etiqueta VIGENTE: si María etiquetó
+# Última corrección que respalda la etiqueta VIGENTE: si María etiquetó
 # «flaky» con razón y luego Pablo «real» sin razón, citar a María junto a «real»
 # contradiría lo mostrado. El autor sale fuera por su nombre visible; el email solo
 # va a la app (miembros), nunca a GitHub ni al CI.
 _Q_FAMILIES = """
     select f.id::text as family_id, f.title, f.label, f.first_seen, f.last_seen,
+           (%(proj)s::text is not null and exists (
+                select 1 from public.failures fx join public.test_runs rx on rx.id=fx.run_id
+                where fx.defect_family_id=f.id and rx.project is distinct from %(proj)s)) as shared,
            c.reason, c.corrected_at, p.display_name as reason_by, u.email as reason_by_email,
            (c.corrected_by is null or exists (
                 select 1 from public.memberships m
@@ -33,12 +36,10 @@ _Q_FAMILIES = """
     left join lateral (
         select tc.reason, tc.corrected_at, tc.corrected_by
         from public.triage_corrections tc
-        where tc.family_id = f.id and tc.org_id = f.org_id
-          and tc.human_category = f.label
-          and coalesce(btrim(tc.reason), '') <> ''
-        order by tc.corrected_at desc
+        where tc.family_id = f.id and tc.org_id = f.org_id and tc.human_category = f.label
+        order by tc.corrected_at desc, tc.id desc
         limit 1
-    ) c on true
+    ) c on coalesce(btrim(c.reason), '') <> ''
     left join public.profiles p on p.user_id = c.corrected_by
     left join auth.users u on u.id = c.corrected_by
     where f.org_id = %(org)s and f.scope = 'org' and f.id = any(%(ids)s::uuid[])
@@ -74,13 +75,13 @@ _Q_STATS = """
 
 # Familias de un run, primero las que más fallos aportan (orden total y estable).
 _Q_RUN_FAMILIES = """
-    select r.org_id::text as org_id, fl.defect_family_id::text as family_id, count(*) as n
+    select r.org_id::text as org_id, r.project, fl.defect_family_id::text as family_id, count(*) as n
     from public.test_runs r
     join public.failures fl on fl.run_id = r.id
     where r.id = %(run)s and fl.defect_family_id is not null
       and exists (select 1 from public.memberships m
                   where m.org_id = r.org_id and m.user_id = %(user)s)
-    group by r.org_id, fl.defect_family_id
+    group by r.org_id, r.project, fl.defect_family_id
     order by n desc, family_id
 """
 
@@ -124,6 +125,10 @@ class FamilyMemoryRepository:
                 return []
             cur.execute(_Q_FAMILIES, params)
             families = {r["family_id"]: r for r in cur.fetchall()}
+            for family in families.values():
+                if family.get("shared"):
+                    family.update(title="Familia compartida", reason=None, corrected_at=None,
+                                  reason_by=None, reason_by_email=None, first_seen=None, last_seen=None)
             cur.execute(_Q_LESSONS, params)
             lessons: Dict[str, List[Lesson]] = {}
             for r in cur.fetchall():
@@ -133,7 +138,7 @@ class FamilyMemoryRepository:
             cur.execute(_Q_STATS, params)
             stats = {r["family_id"]: r for r in cur.fetchall()}
         return [self._build(families[fid], lessons.get(fid, []), stats.get(fid))
-                for fid in ids if fid in families]
+                for fid in ids if fid in families and (project is None or fid in stats)]
 
     @staticmethod
     def _build(row: Dict[str, Any], lessons: List[Lesson],
@@ -156,18 +161,20 @@ class FamilyMemoryRepository:
 
     def families_of_run(self, *, user_id: str, run_id: str) -> Tuple[Optional[str], List[str]]:
         """(org_id, familias del run por nº de fallos). (None, []) si no es miembro."""
+        rows = self._run_rows(user_id, run_id)
+        return (rows[0]["org_id"] if rows else None), [r["family_id"] for r in rows]
+
+    def _run_rows(self, user_id, run_id):
         with self._connect() as conn, conn.cursor(row_factory=dict_row) as cur:
             cur.execute(_Q_RUN_FAMILIES, {"run": run_id, "user": user_id})
-            rows = cur.fetchall()
-        if not rows:
-            return None, []
-        return rows[0]["org_id"], [r["family_id"] for r in rows]
+            return cur.fetchall()
 
     def for_run(self, *, user_id: str, run_id: str) -> List[FamilyMemory]:
-        org_id, family_ids = self.families_of_run(user_id=user_id, run_id=run_id)
-        if not org_id:
+        rows = self._run_rows(user_id, run_id)
+        if not rows:
             return []
-        return self.load(user_id=user_id, org_id=org_id, family_ids=family_ids)
+        return self.load(user_id=user_id, org_id=rows[0]["org_id"], project=rows[0]["project"],
+                         family_ids=[r["family_id"] for r in rows])
 
     def org_of_family(self, family_id: str) -> Optional[str]:
         with self._connect() as conn, conn.cursor(row_factory=dict_row) as cur:

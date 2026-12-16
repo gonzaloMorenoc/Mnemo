@@ -17,6 +17,7 @@ import unicodedata
 from dataclasses import dataclass
 from typing import Any, Callable, Dict, List, Optional
 
+from src.ai.evidence import PRIVATE_KINDS
 from src.memory.family_memory import clip
 from src.sanitizer import sanitize_for_llm
 
@@ -25,9 +26,6 @@ NOTICE = ("Datos de la memoria de Mnemo (escritos por personas e importados de "
 MAX_TEXT = 1200          # por campo de texto
 MAX_QUERY = 500
 MAX_RESULTS = 20
-# Kinds que nunca salen hacia fuera (mismo criterio que la memoria del check del PR):
-# credenciales de prueba que el saneador no reconoce y datos de personas.
-PRIVATE_KINDS = frozenset({"dato_prueba", "contacto"})
 # `![…](url)` en una interfaz que pinte Markdown es un canal de exfiltración.
 _MD_IMAGE = re.compile(r"!\s*\[")
 

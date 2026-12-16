@@ -125,7 +125,7 @@ def test_repo_privado_lleva_la_memoria_en_el_check():
     summary = codehost.publish_check_run.call_args.kwargs["summary"]
     assert "### Lo que Mnemo recuerda" in summary
     assert "El sandbox del PSP se cae los lunes" in summary
-    assert memory_fn.call_args.kwargs == {"user_id": "u", "org_id": "o1", "family_ids": ["fam1"]}
+    assert memory_fn.call_args.kwargs == {"user_id": "u", "org_id": "o1", "family_ids": ["fam1"], "project": "web"}
     assert out["conclusion"] == "failure"          # el veredicto no depende de la memoria
 
 

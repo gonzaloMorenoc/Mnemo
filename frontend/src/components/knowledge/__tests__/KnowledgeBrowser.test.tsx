@@ -9,6 +9,7 @@ vi.mock("@/components/providers/auth-provider", () => ({
 }));
 vi.mock("@/lib/api/endpoints", () => ({
   listKnowledge: vi.fn(),
+  listKnowledgeRevisions: vi.fn(),
   updateKnowledge: vi.fn(),
   deleteKnowledge: vi.fn(),
 }));
@@ -58,6 +59,23 @@ describe("KnowledgeBrowser (hojeo + curación)", () => {
         org_id: "o1",
         status: "obsoleto",
       }));
+  });
+
+  it("abre el historial bajo demanda y guarda con la revisión de partida", async () => {
+    const current = { ...ITEM, revision: 3 };
+    vi.mocked(endpoints.listKnowledge).mockResolvedValue([current]);
+    vi.mocked(endpoints.updateKnowledge).mockResolvedValue(current);
+    vi.mocked(endpoints.listKnowledgeRevisions).mockResolvedValue([
+      { revision: 2, recorded_at: ITEM.created_at, actor_id: null, content: { ...ITEM, title: "Anterior" } },
+    ]);
+    renderBrowser();
+    fireEvent.click(await screen.findByText("Historial · v3"));
+    expect(await screen.findByText(/Anterior/)).toBeInTheDocument();
+    expect(endpoints.listKnowledgeRevisions).toHaveBeenCalledWith("tok", "k1", "o1");
+    fireEvent.click(screen.getByText("Editar"));
+    fireEvent.click(screen.getByText("Guardar"));
+    await waitFor(() => expect(endpoints.updateKnowledge).toHaveBeenCalledWith(
+      "tok", "k1", expect.objectContaining({ expected_revision: 3 })));
   });
 
   it("Editar → Guardar envía los campos editados", async () => {

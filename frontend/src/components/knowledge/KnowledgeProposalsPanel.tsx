@@ -23,7 +23,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Textarea } from "@/components/ui/textarea";
 import { KIND_OPTIONS as KINDS } from "@/lib/kinds";
 
-export function KnowledgeProposalsPanel({ orgId }: { orgId: string }) {
+export function KnowledgeProposalsPanel({ orgId, activeProject = "" }: { orgId: string; activeProject?: string }) {
   const { accessToken } = useAuth();
   const qc = useQueryClient();
   const key = ["knowledge-proposals", orgId];
@@ -48,7 +48,7 @@ export function KnowledgeProposalsPanel({ orgId }: { orgId: string }) {
     onError: (e: Error) => toast.error(e.message),
   });
 
-  const proposals = query.data ?? [];
+  const proposals = (query.data ?? []).filter((p) => !activeProject || p.project === activeProject);
 
   return (
     <Card className="max-w-2xl">
@@ -57,14 +57,16 @@ export function KnowledgeProposalsPanel({ orgId }: { orgId: string }) {
           Propuestas de la IA
           {proposals.length > 0 && <Badge>{proposals.length}</Badge>}
         </CardTitle>
-        <Button
+        {activeProject ? (
+          <span className="text-xs text-zinc-500">Para generar propuestas, selecciona todos los proyectos.</span>
+        ) : <Button
           size="sm"
           variant="ghost"
           disabled={generate.isPending}
           onClick={() => generate.mutate()}
         >
           {generate.isPending ? "Generando…" : "Generar propuestas"}
-        </Button>
+        </Button>}
       </CardHeader>
       <CardContent className="space-y-4">
         <p className="text-sm text-zinc-500">

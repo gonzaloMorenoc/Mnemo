@@ -35,7 +35,7 @@ def test_upsert_import_sql_dedupe_parcial_y_xmax():
         project="PAY", kind="leccion", title="T", challenge=None, approach=None,
         domain=None, outcome=None, tags=["PAY"])
     sql = cur.execute.call_args_list[-1].args[0]
-    assert "on conflict (org_id, external_ref) where external_ref is not null" in sql
+    assert "on conflict (org_id, external_ref, project) where external_ref is not null" in sql
     assert "(xmax = 0) as created" in sql
     assert "imported_at" in sql            # se sella en insert Y en el DO UPDATE
     assert "where knowledge_proposals.status='pending'" in sql

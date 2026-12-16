@@ -129,7 +129,8 @@ class ActionService:
             return None
         if family_id not in memo:
             try:
-                found = self._memory_fn(user_id=user_id, org_id=org_id, family_ids=[family_id])
+                found = self._memory_fn(user_id=user_id, org_id=org_id, family_ids=[family_id],
+                                        project=verdict.get("project"))
             except Exception:  # noqa: BLE001 — el ticket se propone igual sin memoria
                 logger.exception("memoria no disponible para el ticket")
                 found = []

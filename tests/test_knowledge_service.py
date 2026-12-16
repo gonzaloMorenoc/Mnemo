@@ -106,7 +106,7 @@ def test_ask_returns_the_cited_sources_with_a_readable_title():
     with patch("src.knowledge.service.nl_query.answer_over_sources",
                return_value={"answer": "a", "citations": ["k1", "f1", "k1", "ajeno"]}):
         out = svc.ask(user_id="u1", org_id="o1", question="q")
-    assert out["citations"] == ["k1", "f1", "k1", "ajeno"]  # el contrato previo no cambia
+    assert out["citations"] == ["k1", "f1"]
     assert out["sources"] == [
         {"id": "k1", "type": "knowledge", "title": "Lesson: checkout errors"},
         {"id": "f1", "type": "defect", "title": "checkout 500"},

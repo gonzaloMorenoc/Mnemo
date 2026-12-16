@@ -257,13 +257,13 @@ class KnowledgeImportService:
         y la sustituyen las secciones.
         """
         estado = self.repo.page_ref_status(
-            user_id=user_id, org_id=org_id, external_ref=ref.external_ref)
+            user_id=user_id, org_id=org_id, external_ref=ref.external_ref, project=project)
         if estado in ("rejected", "approved"):
             skipped.append(ref.key)
             return
         if estado == "pending":
             self.repo.delete_pending_by_ref(
-                user_id=user_id, org_id=org_id, external_ref=ref.external_ref)
+                user_id=user_id, org_id=org_id, external_ref=ref.external_ref, project=project)
 
         drafts, descartadas = section_drafts(page.title, page.sections)
         # El pre-check contó PÁGINAS (las secciones aún no se conocían: hay que

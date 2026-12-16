@@ -595,8 +595,8 @@ class AssuranceRepository:
                     from public.defect_families f
                     left join lateral (
                         select tc.reason from public.triage_corrections tc
-                        where tc.family_id = f.id and tc.reason is not null and tc.reason <> ''
-                        order by tc.corrected_at desc limit 1
+                        where tc.family_id = f.id and tc.org_id = f.org_id and tc.human_category = f.label
+                        order by tc.corrected_at desc, tc.id desc limit 1
                     ) c on true
                     where f.id = %s
                       and (
@@ -663,8 +663,8 @@ class AssuranceRepository:
                     from public.defect_families f
                     left join lateral (
                         select tc.reason from public.triage_corrections tc
-                        where tc.family_id = f.id and tc.reason is not null and tc.reason <> ''
-                        order by tc.corrected_at desc limit 1
+                        where tc.family_id = f.id and tc.org_id = f.org_id and tc.human_category = f.label
+                        order by tc.corrected_at desc, tc.id desc limit 1
                     ) c on true
                     where f.id = %s
                       and (f.scope = 'global' or exists (
@@ -1250,7 +1250,7 @@ class AssuranceRepository:
             self._set_claims(conn, user_id)
             with conn.cursor() as cur:
                 cur.execute(
-                    "select tv.id as verdict_id, tv.failure_id, tv.org_id, tv.category,"
+                    "select tv.id as verdict_id, tv.failure_id, tv.org_id, r.project, tv.category,"
                     "       tv.confidence, tv.requires_approval, tv.evidence_bundle,"
                     "       f.test_name, f.error_type, f.defect_family_id"
                     " from public.triage_verdicts tv"
@@ -1264,7 +1264,7 @@ class AssuranceRepository:
                 )
                 return [
                     {"verdict_id": str(r["verdict_id"]), "failure_id": str(r["failure_id"]),
-                     "org_id": str(r["org_id"]), "category": r["category"],
+                     "org_id": str(r["org_id"]), "project": r.get("project"), "category": r["category"],
                      "confidence": r["confidence"], "requires_approval": r["requires_approval"],
                      "evidence_bundle": r["evidence_bundle"], "test_name": r["test_name"],
                      "error_type": r["error_type"],
@@ -1306,21 +1306,25 @@ class AssuranceRepository:
                     "   case when c.reason_embedding is null then f.centroid <=> %s"
                     "        else ((f.centroid <=> %s) + (c.reason_embedding <=> %s)) / 2 end as dist,"
                     "   exists (select 1 from public.qa_knowledge k where k.defect_family_id = f.id"
-                    "           and k.org_id = f.org_id and k.status = 'activo') as has_lesson"
+                    "           and k.org_id = f.org_id and k.status = 'activo'"
+                    "           and (%s::text is null or k.project is null or k.project=%s)) as has_lesson"
                     "  from public.defect_families f"
                     "  left join lateral ("
                     "    select tc.reason, tc.reason_embedding from public.triage_corrections tc"
-                    "    where tc.family_id = f.id and tc.reason is not null and tc.reason <> ''"
-                    "    order by tc.corrected_at desc limit 1"
+                    "    where tc.family_id = f.id and tc.org_id = f.org_id and tc.human_category = f.label"
+                    "    order by tc.corrected_at desc, tc.id desc limit 1"
                     "  ) c on true"
                     "  where f.scope = 'org' and f.org_id = %s and f.centroid is not null"
                     # Una familia es de la org; «del proyecto» = con fallos en sus runs.
                     "   and (%s::text is null or exists (select 1 from public.failures fl"
                     "        join public.test_runs r on r.id = fl.run_id"
                     "        where fl.defect_family_id = f.id and r.project = %s))"
+                    "   and (%s::text is null or not exists (select 1 from public.failures fx"
+                    "        join public.test_runs rx on rx.id=fx.run_id"
+                    "        where fx.defect_family_id=f.id and rx.project is distinct from %s))"
                     " ) ranked where dist < %s or dist_errores < %s"
                     " order by dist limit %s",
-                    (q, q, q, q, org_id, project, project, MAX_SEMANTIC_DISTANCE,
+                    (q, q, q, q, project, project, org_id, project, project, project, project, MAX_SEMANTIC_DISTANCE,
                      MAX_SEMANTIC_DISTANCE, k),
                 )
                 return [
