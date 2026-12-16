@@ -564,3 +564,27 @@ describe("TestPlanPage — C1: stale generated code reset", () => {
     expect(screen.queryByRole("button", { name: /descargar/i })).not.toBeInTheDocument();
   });
 });
+
+it("descarta el plan al cambiar de organización", async () => {
+  vi.stubEnv("NEXT_PUBLIC_XRAY_EXPORT_ENABLED", "true");
+  try {
+    vi.mocked(generateTestPlan).mockResolvedValue(MOCK_RESULT as never);
+    vi.mocked(exportTestPlanXray).mockResolvedValue({ keys: ["QA-1"] });
+    const client = new QueryClient();
+    const page = () => <QueryClientProvider client={client}><TestPlanPage /></QueryClientProvider>;
+    const ui = render(page());
+    fireEvent.change(screen.getByPlaceholderText(/pega aquí la historia/i), { target: { value: "HU del equipo A" } });
+    fireEvent.click(screen.getByRole("button", { name: /^Generar$/i }));
+    await screen.findByText("Happy path checkout");
+    expect(vi.mocked(generateTestPlan).mock.calls[0][1].get("org_id")).toBe("o1");
+    mockActiveOrg.value = "o2";
+    ui.rerender(page());
+    expect(screen.queryByText("Happy path checkout")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /importar a jira/i })).not.toBeInTheDocument();
+    expect(exportTestPlanXray).not.toHaveBeenCalled();
+    expect(screen.getByPlaceholderText(/pega aquí la historia/i)).toHaveValue("");
+  } finally {
+    mockActiveOrg.value = "o1";
+    vi.unstubAllEnvs();
+  }
+});

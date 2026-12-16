@@ -78,6 +78,19 @@ describe("MnemoReporter", () => {
     expect(body.tests[0].retried).toBe(true);
   });
 
+  it("conserva el shard de Playwright y la identidad compartida", async () => {
+    const reporter = new MnemoReporter({
+      url: "http://x", secret: "s", orgId: "o", project: "p", commitSha: "abc", runUid: "job",
+    });
+    reporter.onBegin({ shard: { current: 2, total: 3 } } as any);
+    const post = vi.fn().mockResolvedValue({ ok: true, status: 200 });
+    vi.stubGlobal("fetch", post);
+    await reporter.onEnd();
+    expect(JSON.parse(post.mock.calls[0][1].body)).toMatchObject({
+      run_uid: "job", part_index: 2, part_count: 3,
+    });
+  });
+
   it("onTestEnd no propaga si el mapeo lanza", () => {
     const reporter = new MnemoReporter({});
     const bad: any = { id: "x", titlePath: () => { throw new Error("boom"); }, location: {} };

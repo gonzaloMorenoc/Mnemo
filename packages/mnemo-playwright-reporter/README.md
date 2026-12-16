@@ -54,14 +54,30 @@ Si falta cualquier variable requerida, el reporter **no envía nada** y no rompe
 
 ## Deduplicación (`run_uid`)
 
-El backend deduplica por `(org_id, run_uid)`: re-entregar el mismo run (retry del
-webhook, re-run del job) devuelve el run original en vez de ingerirlo dos veces.
+El backend reconoce cada parte por organización, `run_uid` e índice. Reenviar una parte idéntica devuelve el run original.
 El reporter resuelve el `run_uid` así:
 
 1. Opción programática `runUid`.
 2. `MNEMO_RUN_UID`.
 3. En GitHub Actions, automático: `gh-<GITHUB_RUN_ID>-<GITHUB_RUN_ATTEMPT>`.
 4. Sin ninguna fuente → `null` (el backend NO deduplica: cada envío crea un run).
+
+## Ejecuciones distribuidas
+
+Con Playwright `--shard`, el reporter toma el índice y el total de la configuración. Todos los trabajos deben compartir `runUid`, organización, proyecto y commit. Fuera de GitHub Actions configura `MNEMO_RUN_UID` explícitamente para las ejecuciones divididas.
+
+En matrices independientes de Playwright, asigna un número único a cada parte desde 1 y el total de trabajos (máximo 256). Por ejemplo, en GitHub Actions con una matriz de una dimensión sirve la siguiente configuración.
+
+```yaml
+strategy:
+  matrix:
+    parte: [1, 2]
+env:
+  MNEMO_PART_INDEX: ${{ matrix.parte }}
+  MNEMO_PART_COUNT: ${{ strategy.job-total }}
+```
+
+Estas dos variables juntas tienen prioridad sobre `--shard`. Sin metadatos de partición, el primer envío se interpreta como una ejecución completa. Un segundo contenido bajo la misma identidad produce un 409. Para varias suites independientes usa identificadores distintos. El backend espera a recibir todas las partes declaradas antes de iniciar el triaje automático. Actualiza el backend antes de activar la división.
 
 ## Semántica de estados
 

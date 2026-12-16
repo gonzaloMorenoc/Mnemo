@@ -67,6 +67,9 @@ class IngestionService:
         # archivo al mismo proyecto deduplica en vez de doblar occurrence_count.
         artifact_sha256 = hashlib.sha256(data).hexdigest()
         run_uid = f"report:{project}:{artifact_sha256}"
+        if commit_sha:
+            commit_sha = commit_sha.lower()
+            run_uid += f":{commit_sha}"
         run_summary = summarize(source, data)
         manifest = (to_manifest(run_summary, artifact_sha256=artifact_sha256,
                                 commit_sha=commit_sha, branch=branch)

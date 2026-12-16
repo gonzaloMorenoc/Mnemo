@@ -45,13 +45,27 @@ class ActionRepository:
                             " where org_id = %s and user_id = %s) as ok", (org_id, user_id))
                 if not cur.fetchone()["ok"]:
                     raise PermissionError("user is not a member of the organization")
-                cur.execute("select 1 from public.test_runs where id = %s and org_id = %s",
+                cur.execute("select 1 from public.test_runs where id = %s and org_id = %s for update",
                             (run_id, org_id))
                 if cur.fetchone() is None:
                     raise ValueError("run does not belong to the organization")
                 cur.execute("delete from public.actions where run_id = %s and status = 'proposed'",
                             (run_id,))
+                inserted = 0
                 for a in actions:
+                    # Una ejecución ya reservada o realizada pertenece al fallo estable.
+                    cur.execute(
+                        "select v.id from public.triage_verdicts v"
+                        " where v.id=%s and v.run_id=%s and v.org_id=%s and v.superseded_at is null"
+                        " and not exists (select 1 from public.actions a"
+                        " join public.triage_verdicts prior on prior.id=a.triage_verdict_id"
+                        " where prior.failure_id=v.failure_id and a.kind=%s"
+                        " and a.status in ('approved','materializing','materialized'))",
+                        (a["triage_verdict_id"], run_id, org_id, a["kind"]),
+                    )
+                    if cur.fetchone() is None:
+                        continue
+                    inserted += 1
                     cur.execute(
                         "insert into public.actions"
                         " (triage_verdict_id, run_id, org_id, kind, payload, summary)"
@@ -60,7 +74,7 @@ class ActionRepository:
                          Json(a.get("payload")), a.get("summary")),
                     )
             conn.commit()
-        return len(actions)
+        return inserted
 
     _COLS = ("id, triage_verdict_id, run_id, org_id, kind, payload, summary, status,"
              " artifact_ref, approved_by, approved_at, reject_reason")

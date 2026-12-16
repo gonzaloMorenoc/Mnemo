@@ -1,5 +1,7 @@
 from typing import Any, Dict, List, Optional
 
+from src.ingest.summary import valid_counts
+
 _CATEGORIES = ("real", "flaky", "maintenance", "infra", "unknown")
 
 _DISCLAIMER = (
@@ -69,14 +71,17 @@ def compute_verdict(verdicts: List[Dict[str, Any]], confidence: str = "high",
     pendientes_approval = sum(1 for v in verdicts if v.get("requires_approval"))
     if reales_novel_sin_approval > 0 or pendientes_approval > 0:
         return "no-apto"
+    if manifest and manifest.get("part_count", 0) > len(manifest.get("parts", {})):
+        return "sin_confirmar"
     if any(v.get("category") in ("real", "maintenance") for v in verdicts):
         return "apto-con-reservas"
     # Run limpio (sin fallos accionables triados): exigir manifiesto completo para firmar verde.
-    if not manifest or not manifest.get("complete"):
+    if not manifest or manifest.get("complete") is not True:
         return "sin_confirmar"
-    # El manifiesto declara fallos pero el triaje está vacío (formatos sin red de
-    # seguridad: playwright/cypress/allure/cucumber) → no hay evidencia; no firmar verde.
-    if not verdicts and manifest.get("failed", 0) > 0:
+    if not valid_counts(*(manifest.get(k, 0) for k in ("total", "passed", "failed", "skipped", "flaky"))):
+        return "sin_confirmar"
+    # No basta con que se haya triado un subconjunto de los fallos.
+    if manifest.get("failed", 0) > len(verdicts):
         return "sin_confirmar"
     # Invariante estructural: si la IA asistió alguna categoría (desempate LLM,
     # R6), el acta NUNCA es un "apto" rotundo — a lo sumo "apto-con-reservas",

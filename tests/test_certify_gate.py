@@ -81,7 +81,7 @@ def test_publish_raises_when_run_not_found():
 
 def test_gate_dicts_aceptan_sin_confirmar_sin_keyerror():
     from src.certify.gate import _CONCLUSION, _MOTIVO, _render_output  # noqa: F401
-    assert _CONCLUSION["sin_confirmar"] == "neutral"
+    assert _CONCLUSION["sin_confirmar"] == "failure"
     # _render_output indexa _MOTIVO[verdict] → no debe lanzar KeyError
     title, summary = _render_output("sin_confirmar", [])
     assert "sin_confirmar" in title
@@ -155,3 +155,11 @@ def test_sin_memory_fn_se_comporta_como_antes():
     svc, codehost, _ = _service(meta=_META, verdicts=[_with_family(_v("real", rule="R5_real_novel"))])
     svc.publish(user_id="u", run_id="r")
     assert "Mnemo recuerda" not in codehost.publish_check_run.call_args.kwargs["summary"]
+
+
+def test_calibrated_gate_blocks_skipped_legacy_run():
+    meta = {**_META, "manifest": {"total": 1, "skipped": 1, "complete": True}}
+    svc, host, _ = _service(meta=meta, verdicts=[], calibration={"total": 40, "accuracy": 0.9})
+    result = svc.publish(user_id="u", run_id="r")
+    assert result["verdict"] == "sin_confirmar"
+    assert host.publish_check_run.call_args.kwargs["conclusion"] == "failure"

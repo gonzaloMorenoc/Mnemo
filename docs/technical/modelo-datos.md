@@ -122,7 +122,7 @@ Notas:
 | `project` | `text not null`; el «proyecto» es solo este texto, no hay tabla de proyectos |
 | `source` | CHECK ∈ `allure`, `junit`, `testng`, `cucumber`, `playwright`, `cypress`, `robot`, `jira` (última versión en `005`) |
 | `commit_sha` (007) | Ata el run a un commit (señal flaky mismo-SHA) |
-| `run_uid` (008) | Idempotencia: índice único parcial `(org_id, run_uid) where run_uid is not null`. El webhook CI usa el UUID que genera el reporter; la subida de reportes deriva `report:{project}:{sha256 del fichero}` |
+| `run_uid` (008) | Idempotencia: índice único parcial `(org_id, run_uid) where run_uid is not null`. El webhook CI consolida las partes del mismo identificador. Los informes usan `report:{project}:{sha256 del fichero}` con sufijo `:{commit_sha}` cuando se conoce el commit |
 | `summary` | `jsonb` `{ingested, known, novel, manifest?}`; el `manifest` (manifiesto de ejecución) lo lee el acta |
 | `ci_ref` | Sin uso en el código actual |
 
@@ -168,6 +168,7 @@ Notas:
 | `evidence_bundle` | `jsonb` |
 | `requires_approval`, `llm_assisted` | `bool` |
 | `status` | CHECK ∈ `resolved`/`needs_tiebreak` |
+| `superseded_at` (038) | Fecha de sustitución por un nuevo triaje. Nula en la revisión vigente |
 
 **`actions`** — acción propuesta sobre un veredicto (Nivel 2).
 
@@ -209,7 +210,7 @@ Notas:
 | Columna | Detalle |
 |---|---|
 | `project` | `text not null` |
-| `canonical_json` | Payload firmado, `schema: "mnemo.traspaso.v2"` (`src/continuity/service.py`): `org_id`, `project`, `created_at`, `emitted_by`, `continuity {score, dimensions}`, `inventario`, `contenido {n, sha256, por_tipo}` (huella de lo depositado, `src/continuity/manifest.py`), `traspaso {de, para}`, `mnemo_version`, `key_id`. Las filas antiguas con `mnemo.traspaso.v1` (sin `contenido` ni `traspaso`) siguen verificando |
+| `canonical_json` | Payload firmado, `schema: "mnemo.traspaso.v3"` (`src/continuity/service.py`): `org_id`, `project`, `created_at`, `emitted_by`, `continuity {score, dimensions}`, `inventario`, `contenido {n, sha256, por_tipo}` (huella de lo depositado, `src/continuity/manifest.py`), `traspaso {de, para}`, `mnemo_version`, `key_id`. Las filas antiguas con `mnemo.traspaso.v1` (sin `contenido` ni `traspaso`) siguen verificando |
 | `signature` | Misma cadena de firma y la misma puerta pública de verificación que el acta de release; lo que las distingue es `schema` |
 | `score` | **Nullable**: «sin datos suficientes» se firma igual en vez de inventar un cero |
 | `created_by` | Solo owner/admin pueden emitir |
@@ -286,10 +287,10 @@ La reingesta de un repo borra e inserta todas sus filas (`replace_for_repo`).
 - **«Etiquetada» = `label <> 'unknown'`.** `defect_families.label` es `not null default 'unknown'`, así que el default no es una etiqueta humana. Lo asumen el recuento de familias calibradas de las métricas del motor (`src/defects/repository.py`) y el índice de continuidad (`src/continuity/index.py`), que no cuenta como etiquetadas las familias que nadie ha triado. `set_family_label` valida el label contra los 5 valores del CHECK antes de escribir.
 - **`triage_corrections` es append-only** con `source` ∈ `family_label` | `conflict_review`. Cada etiquetado inserta una fila; nunca se edita en la app. El append-only se impone con el grant (`select, insert`) y por convención: el pooler sí puede hacer `update`, y lo hacen dos scripts fuera del flujo de usuario — `scripts/reembed.py` (rellena `reason_embedding`) y `src/demo/seed.py` (ajusta `corrected_at` de la demo).
 - **`certificates` es append-only** (grant `select, insert`): re-certificar crea otra fila; se lee la más reciente por run.
-- **`handover_acts` es una tabla propia, separada de `certificates`.** `certificates.run_id` es `not null` y su CHECK de veredicto forma parte de la garantía del acta de release; un traspaso no tiene run ni veredicto, y debilitar esos campos para acomodarlo contaminaría ambos modelos. Comparten la cadena de firma y la verificación pública; los distingue `schema` (`mnemo.cert.v3` frente a `mnemo.traspaso.v2`).
+- **`handover_acts` es una tabla propia, separada de `certificates`.** `certificates.run_id` es `not null` y su CHECK de veredicto forma parte de la garantía del acta de release; un traspaso no tiene run ni veredicto, y debilitar esos campos para acomodarlo contaminaría ambos modelos. Comparten la cadena de firma y la verificación pública; los distingue `schema` (`mnemo.cert.v3` frente a `mnemo.traspaso.v3`).
 - **Lo firmado es reproducible:** `created_at` llega del endpoint, no de `now()` dentro de la lógica firmada; el acta de traspaso lleva el desglose y los pesos completos para poder recalcular el número.
 - **Dedup de familias por firma:** el matching busca primero la familia con la `signature` exacta (además del top-K por coseno) y el índice único `(org_id, signature)` de `003` impide duplicarla.
-- **Idempotencia de ingesta:** un `run_uid` repetido devuelve el run existente y su `summary` en vez de duplicar fallos y `occurrence_count`.
+- **Idempotencia de ingesta:** una parte idéntica del mismo `run_uid` devuelve el run existente y su `summary` en vez de duplicar fallos y `occurrence_count`.
 - **Los kinds van en dos sitios:** el CHECK de `qa_knowledge` y el de `knowledge_proposals` deben llevar la misma lista que `_KINDS`; el refine del LLM escribe el kind en la propuesta.
 - **Migraciones con registro:** `scripts/migrate.py` (CI al fusionar en `main`, y `scripts/docker_init.py`) aplica solo las pendientes y las registra en `mnemo_meta.schema_migrations` con su sha256; una migración aplicada no se edita, se crea otra. Siguen escribiéndose idempotentes (`if not exists`, `drop policy if exists`…) por si se re-aplican en una BD a medias. La `999` se re-aplica siempre.
 
@@ -334,6 +335,7 @@ La reingesta de un repo borra e inserta todas sus filas (`replace_for_repo`).
 | 035 | Tabla `org_llm_settings` (interruptor de LLM externo por organización). |
 | 036 | Tabla `projects` (clave inmutable, nombre editable, archivado), backfill desde las 5 tablas con `project`, trigger `ensure_project` y FK compuesta. |
 | 037 | `ingest_tokens`: `scopes`, `project` y `expires_at` (tokens de lectura para MCP); índice `(org_id, lower(test_name))` en `failures`. |
+| 038 | `triage_verdicts.superseded_at` conserva la revisión vinculada a cada acción. Las consultas operativas muestran la revisión vigente. |
 | 999 | Cierra la Data API: revoca todo a `anon`/`authenticated` en `public`. Siempre la última. |
 
 ---

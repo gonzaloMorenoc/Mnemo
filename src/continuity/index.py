@@ -59,10 +59,12 @@ _Q_FAMILIAS = """
               and tr.org_id = %(org)s and tr.project = %(proj)s) as run_count,
            exists (select 1 from public.qa_knowledge k
                    where k.defect_family_id = df.id and k.org_id = df.org_id
+                     and k.project = %(proj)s and k.kind = 'leccion'
                      and k.status = 'activo') as con_conocimiento,
-           exists (select 1 from public.triage_corrections tc
-                   where tc.family_id = df.id
-                     and length(btrim(coalesce(tc.reason, ''))) >= %(min_razon)s) as con_razon
+           coalesce((select length(btrim(coalesce(tc.reason, ''))) >= %(min_razon)s
+                     from public.triage_corrections tc
+                     where tc.family_id = df.id and tc.org_id = df.org_id and tc.human_category = df.label
+                     order by tc.corrected_at desc, tc.id desc limit 1), false) as con_razon
     from public.defect_families df
     where df.scope = 'org' and df.org_id = %(org)s
       and exists (select 1 from public.failures fl
@@ -163,23 +165,28 @@ def compute_index(*, user_id: str, org_id: str, project: str) -> Optional[Dict[s
 
     Solo lecturas: llamarlo no cambia nada, y el mismo estado da siempre el mismo
     número (por eso puede ir dentro de un acta firmada)."""
+    with get_pool().connection() as conn, conn.cursor() as cur:
+        cur.execute("set transaction isolation level repeatable read, read only")
+        return read_index(cur, user_id=user_id, org_id=org_id, project=project)
+
+
+def read_index(cur, *, user_id: str, org_id: str, project: str) -> Optional[Dict[str, Any]]:
+    if not _is_member(cur, org_id, user_id):
+        return None
     from src.knowledge.repository import KINDS  # import local: evita un ciclo
 
     params = {"org": org_id, "proj": project, "min_razon": MIN_RAZON_CHARS,
               "min_contenido": MIN_CONTENIDO_CHARS}
-    with get_pool().connection() as conn, conn.cursor() as cur:
-        if not _is_member(cur, org_id, user_id):
-            return None
-        cur.execute(_Q_FAMILIAS, params)
-        fams = cur.fetchall()
-        cur.execute(_Q_KINDS, params)
-        kinds_rows = cur.fetchall()
-        por_kind = {r["kind"]: r["n"] for r in kinds_rows}
-        con_contenido = {r["kind"]: r["con_contenido"] for r in kinds_rows}
-        cur.execute(_Q_REGLAS, params)
-        reglas = cur.fetchone()
-        cur.execute(_Q_DOMINIOS, params)
-        dominios = cur.fetchone()["n"]
+    cur.execute(_Q_FAMILIAS, params)
+    fams = cur.fetchall()
+    cur.execute(_Q_KINDS, params)
+    kinds_rows = cur.fetchall()
+    por_kind = {r["kind"]: r["n"] for r in kinds_rows}
+    con_contenido = {r["kind"]: r["con_contenido"] for r in kinds_rows}
+    cur.execute(_Q_REGLAS, params)
+    reglas = cur.fetchone()
+    cur.execute(_Q_DOMINIOS, params)
+    dominios = cur.fetchone()["n"]
 
     # "Etiquetada" = alguien la miró y decidió. label es NOT NULL con default
     # 'unknown', así que el default NO es una etiqueta humana: contarlo como tal

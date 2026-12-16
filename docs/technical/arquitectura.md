@@ -63,7 +63,7 @@ Complementa el C4 con el detalle de los módulos internos, los servicios del mot
 
 | Módulo | Ruta | Responsabilidad |
 |--------|------|-----------------|
-| **Continuity** | `src/continuity/` | Índice de continuidad por proyecto (determinista, 100 % SQL) y **acta de traspaso** firmada (`mnemo.traspaso.v2`, tabla `handover_acts`) con la huella del contenido depositado (`manifest.py`); emitirla exige rol owner/admin |
+| **Continuity** | `src/continuity/` | Índice de continuidad por proyecto (determinista, 100 % SQL) y **acta de traspaso** firmada (`mnemo.traspaso.v3`, tabla `handover_acts`) con la huella del contenido depositado (`manifest.py`); emitirla exige rol owner/admin |
 | **Ingest** | `src/ingest/` | Parsers de **7 formatos** de informe (Allure, JUnit, TestNG, Robot, Playwright, Cypress, Cucumber) + autodetección (`detect.py`), modelos y una red de seguridad contra los falsos verdes |
 | **Defects / Defect DNA** | `src/defects/` | AssuranceRepository, fingerprint, embedder, match, centroid, IngestionService; `src/assurance/`: verdict + narrator |
 | **Triage** | `src/triage/` | Motor de reglas R0–R6 + `R0_prior_contradicted` (determinista) + `LLMTiebreaker` para ambiguos (`llm_assisted`) |
@@ -103,12 +103,12 @@ El índice es la media ponderada de las dimensiones medibles (las que tienen den
 
 ### Acta de traspaso (`src/continuity/service.py`)
 
-`POST /v2/continuity/handover` calcula el índice, construye el payload canónico con `schema: mnemo.traspaso.v2`, lo firma con la misma cadena Ed25519 del acta de release y lo guarda en `handover_acts`. `created_at` lo inyecta el endpoint para que lo firmado sea reproducible.
+`POST /v2/continuity/handover` calcula el índice, construye el payload canónico con `schema: mnemo.traspaso.v3`, lo firma con la misma cadena Ed25519 del acta de release y lo guarda en `handover_acts`. `created_at` lo inyecta el endpoint para que lo firmado sea reproducible.
 
-Además del índice, su desglose y el inventario, la v2 firma:
+La v3 calcula el índice y la huella en una misma lectura repetible. Además del índice, su desglose y el inventario, firma los campos siguientes.
 
 - `traspaso {de, para}`: quién se va y quién llega (opcionales, hasta 120 caracteres).
-- `contenido {n, sha256, por_tipo}`: la huella de lo depositado (`src/continuity/manifest.py`). Cada elemento de conocimiento activo del proyecto y la última razón de cada etiqueta se resumen en un SHA-256; la raíz es el SHA-256 de esas huellas ordenadas por id. Viaja la huella, no la lista, para que el acta quepa en un enlace.
+- `contenido {n, sha256, por_tipo}`: la huella de lo depositado (`src/continuity/manifest.py`). La raíz SHA-256 resume los elementos activos del proyecto, sus dominios y vínculos y las familias con sus ejecuciones y decisiones vigentes. Las actas v2 conservan el cálculo anterior. Viaja la huella, no la lista, para que el acta quepa en un enlace.
 
 `GET /v2/continuity/handover/latest` recalcula la huella actual y la compara con la firmada (`integridad {intacto, n_acta, n_actual}`), así que la vista avisa si el conocimiento ha cambiado desde el acta.
 
@@ -126,7 +126,7 @@ Se verifica por la misma puerta pública (`/verify`, sin cuenta), que no depende
 ```
 POST /v2/ci/webhook (artefacto firmado HMAC)  ·  POST /v2/ci/ingest (token de ingesta)
   (procesado en un pool de hilos, fuera del bucle de eventos)
-  → CiIngestionService → test_run + failures + defect_families   (idempotente por run_uid)
+  → CiIngestionService → test_run + failures + defect_families   (idempotente por run_uid y parte)
   → TriageService → triage_verdicts (R0–R6 + R0_prior_contradicted; ambiguos → desempate LLM)
   → CertificateService → acta de release firmada Ed25519
   → GateService → estado del commit en GitHub
@@ -151,7 +151,7 @@ POST /v2/ingest/report (multipart: file, project, source, org_id)
   → IngestionService.ingest_report
       detect_source/parser(source) → FailureRecord[]
       por cada fallo: sanitize_text → fingerprint → embed
-      run_uid = hash del archivo (re-subir el mismo reporte deduplica)
+      run_uid = proyecto + hash del archivo + commit cuando se conoce
       → AssuranceRepository.ingest_run (una transacción):
           verifica la pertenencia (PermissionError si no)
           crea test_run

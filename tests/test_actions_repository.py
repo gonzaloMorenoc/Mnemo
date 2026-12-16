@@ -94,11 +94,19 @@ def test_save_approve_materialize_roundtrip(repo, arepo, org):
     assert arepo.approve_action(user_id=u, action_id=aid) is True
     got = arepo.get_actions(user_id=u, org_id=o)[0]
     assert got["status"] == "approved" and got["approved_by"] == u and got["artifact_ref"] is None
-    # approved → materialized (con ref)
+    # approved → materializing → materialized (con ref)
+    assert arepo.mark_materializing(user_id=u, action_id=aid) is True
     assert arepo.materialize_action(user_id=u, action_id=aid,
                                     artifact_ref="https://github.com/o/r/issues/1") is True
     got = arepo.get_actions(user_id=u, org_id=o)[0]
     assert got["status"] == "materialized" and got["artifact_ref"] == "https://github.com/o/r/issues/1"
+    from src.triage.service import TriageService
+    TriageService(repo=repo).triage_run(user_id=u, run_id=run_id)
+    current = repo.get_triage_for_run(user_id=u, run_id=run_id)
+    assert len(current) == 1 and current[0]["id"] != vid
+    assert arepo.save_actions(user_id=u, org_id=o, run_id=run_id, actions=[
+        {"triage_verdict_id": current[0]["id"], "kind": "ticket", "payload": {}}]) == 0
+    assert arepo.list_actions_for_run(user_id=u, run_id=run_id) == [got]
     # materializar de nuevo → False (ya no está 'approved')
     assert arepo.materialize_action(user_id=u, action_id=aid, artifact_ref="x") is False
 
@@ -124,7 +132,7 @@ def test_save_actions_preserves_approved_on_reproposal(repo, arepo, org):
         {"triage_verdict_id": vid, "kind": "ticket", "payload": {}, "summary": "s2"}])
     all_actions = arepo.get_actions(user_id=u, org_id=o)
     assert any(a["status"] == "approved" for a in all_actions)   # preservada
-    assert any(a["status"] == "proposed" for a in all_actions)   # nueva propuesta
+    assert len(all_actions) == 1   # no duplicar la misma intención ya aprobada
 
 
 def test_save_actions_rejects_foreign_run(repo, arepo, org):

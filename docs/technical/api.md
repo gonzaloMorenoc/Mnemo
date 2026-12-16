@@ -97,9 +97,9 @@ Las rutas de subida aplican `INGEST_MAX_BYTES` (413). La ingesta de reports es i
 
 ### `POST /v2/ci/webhook`
 
-Cuerpo `CiRunArtifact`: `{project, org_id, commit_sha, source (por defecto "playwright"), run_uid?, tests: [{test_name, status: pass|fail|flaky|skipped, retried, error_type?, message?, trace?, file?, line?, dom?}]}` (máx. 10 000 tests).
+Cuerpo `CiRunArtifact`: `{project, org_id, commit_sha, source (por defecto "playwright"), run_uid?, part_index?, part_count?, tests: [{test_name, status: pass|fail|flaky|skipped, retried, error_type?, message?, trace?, file?, line?, dom?}]}` (máx. 10 000 tests).
 
-Orden de comprobaciones: `CI_SERVICE_ORG_ID` configurado (503 sin leer el cuerpo; la vía multi-organización es `/v2/ci/ingest` con token) → cota `CI_MAX_BODY_BYTES` (413, también para cuerpos troceados: la corta el ASGI) → firma HMAC (401) → `CI_SERVICE_USER_ID` configurado (503) → validación del artefacto (422) → artefactos de otra org que no sea `CI_SERVICE_ORG_ID` (403). La ingesta es idempotente por `(org_id, run_uid)`.
+Orden de comprobaciones: `CI_SERVICE_ORG_ID` configurado (503 sin leer el cuerpo; la vía multi-organización es `/v2/ci/ingest` con token) → cota `CI_MAX_BODY_BYTES` (413, también para cuerpos troceados: la corta el ASGI) → firma HMAC (401) → `CI_SERVICE_USER_ID` configurado (503) → validación del artefacto (422) → artefactos de otra org que no sea `CI_SERVICE_ORG_ID` (403). Cada parte se identifica por `(org_id, run_uid, part_index)`. Para una matriz, enviar el mismo `run_uid`, proyecto, fuente y commit en todas las partes, con `part_index` de 1 a `part_count` (máximo 256). Ambos campos valen 1 por defecto. El servidor consolida los resultados y pospone el triaje, la firma y la publicación mientras `pending_parts` sea positivo. Una reentrega idéntica es idempotente. Reutilizar la identidad con contenido incompatible devuelve 409.
 
 Respuesta `CiWebhookResponse = {run_id, ingested, known, novel, results_recorded, snapshots_saved, deduplicated, triage, verdict, gate}`.
 
@@ -220,7 +220,7 @@ Por categoría del triaje: `flaky` → cuarentena, `real` → ticket con causa r
 
 `verdict` ∈ `apto` / `apto-con-reservas` / `no-apto` / `sin_confirmar`. El acta es **schema `mnemo.cert.v3`** e incluye un **`execution_manifest`** firmado (`{total, passed, failed, skipped, flaky, complete, source_format, artifact_sha256, commit_sha}`): registra qué se ejecutó, no solo los fallos. Un run limpio sin manifiesto completo (no se puede probar que corrieron tests) da **`sin_confirmar`**, no `apto`; un run con fallos sigue siendo rojo. Emitir a mano exige owner/admin; la auto-emisión del pipeline de CI no.
 
-Conclusión del gate: `no-apto` → `failure`, `apto-con-reservas` y `sin_confirmar` → `neutral`, `apto` → `success`.
+El gate publica `failure` para `no-apto` y `sin_confirmar`, `neutral` para `apto-con-reservas` y `success` para `apto`. La ejecución debe tener contadores coherentes y al menos una prueba efectiva.
 
 `pubkey` y `verify` son **sin auth a propósito**: la verificación es criptografía pura (firma + payload + clave pública, sin datos de ningún tenant) y su valor está en que un tercero (cliente, auditor) pueda comprobar un acta sin cuenta en Mnemo, también desde la página `/verify` del frontend u offline con la clave pública. `verify` es agnóstico del schema: sirve igual para actas de release y de traspaso. Como depende del servicio de certificados, devuelve 503 si el stack multitenant no está configurado.
 
@@ -246,12 +246,12 @@ Conclusión del gate: `no-apto` → `failure`, `apto-con-reservas` y `sin_confir
 
 `score` es la media ponderada (0–100) sobre las dimensiones medibles (con denominador). Con menos de 2 dimensiones medibles vale `null` («sin datos suficientes»). Umbrales de calidad, para que el índice no se infle con notas vacías: una razón de etiqueta cuenta si tiene al menos 20 caracteres, y un tipo de oficio cuenta si al menos uno de sus elementos suma 40 caracteres entre `challenge` y `approach` (`src/continuity/index.py`). `inventario` = `{familias, familias_con_leccion, conocimiento_por_kind, dominios, etiquetas, etiquetas_con_razon}`.
 
-**Acta de traspaso.** Schema `mnemo.traspaso.v2`; el payload firmado lleva `{schema, org_id, project, created_at, emitted_by, continuity: {score, dimensions}, inventario, contenido: {n, sha256, por_tipo}, traspaso: {de, para}, mnemo_version, key_id}`. El desglose y los pesos viajan dentro, así que el acta es recalculable y comparable con otras emitidas con pesos distintos.
+**Acta de traspaso.** Schema `mnemo.traspaso.v3`; el payload firmado lleva `{schema, org_id, project, created_at, emitted_by, continuity: {score, dimensions}, inventario, contenido: {n, sha256, por_tipo}, traspaso: {de, para}, mnemo_version, key_id}`. El desglose y los pesos viajan dentro, así que el acta es recalculable y comparable con otras emitidas con pesos distintos.
 
-- `contenido` es la huella de lo depositado (`src/continuity/manifest.py`): `n` elementos (conocimiento activo del proyecto más la última razón de cada etiqueta), `por_tipo` su recuento por tipo, y `sha256` la raíz calculada sobre la huella de cada elemento.
+- `contenido` es la huella de lo depositado (`src/continuity/manifest.py`): `n` elementos (conocimiento activo del proyecto con dominio y vínculos, más familias con sus ejecuciones y decisión vigente), `por_tipo` su recuento por tipo, y `sha256` la raíz calculada sobre la huella de cada elemento.
 - `integridad` (solo en `handover/latest`) = `{intacto, n_acta, n_actual}`: Mnemo recalcula la huella actual y la compara con la firmada. Vale `null` en las actas `mnemo.traspaso.v1`, que no firmaban contenido.
 
-Se verifica por la misma puerta pública que el acta de release. Las actas v1 siguen verificando: `verify` no mira el esquema y elige la clave por el `key_id` firmado.
+Se verifica por la misma puerta pública que el acta de release. Las actas v2 conservan su cálculo original de la huella y las v1 siguen verificando. El verificador no mira el esquema y elige la clave por el `key_id` firmado.
 
 ---
 
@@ -301,8 +301,8 @@ Además de `generate`, las propuestas nacen automáticamente al calcular una cau
 
 | Método | Ruta | Descripción | Auth |
 |---|---|---|---|
-| `POST` | `/v2/test-plan/generate` | Multipart: `org_id`, `case_format` (por defecto `manual`) y la historia de usuario con prioridad `hu_text` > `jira_url` > `file`. → `{plan, citations}`. 400 si no hay HU o está vacía; 403 si no es miembro. Sin LLM devuelve un plan de respaldo con las fuentes | JWT + miembro |
-| `POST` | `/v2/test-plan/export/xray` | `{org_id, plan, case_format, project_key}` → `{keys}`. 403 si no es miembro, 503 si Xray no está configurado, 502 si falla el import | JWT + miembro |
+| `POST` | `/v2/test-plan/generate` | Multipart: `org_id`, `case_format` (por defecto `manual`) y la historia de usuario con prioridad `hu_text` > `jira_url` > `file`. → `{plan, citations}`. El plan incluye `origin_org_id`. 400 si no hay HU o está vacía; 403 si no es miembro. Sin LLM devuelve un plan de respaldo con las fuentes | JWT + miembro |
+| `POST` | `/v2/test-plan/export/xray` | `{org_id, plan, case_format, project_key}` → `{keys}`. 403 si falta `plan.origin_org_id`, difiere del destino o falta acceso. Regenerar planes antiguos. 503 si Xray no está configurado, 502 si falla el import | JWT + miembro |
 
 La integración Xray vive en `org_integrations` con `provider='xray'` (migración `019`). No tiene endpoints de configuración propios: solo se usa desde el export.
 

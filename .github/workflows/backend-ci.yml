@@ -61,8 +61,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     # Un Postgres con pgvector, vacío: aplica TODAS las migraciones desde cero (dos
-    # veces: la segunda no debe aplicar nada salvo la 999) y corre los tests marcados
-    # `testdb`. Si el esquema no se puede construir, el CI falla y no se despliega.
+    # veces: la segunda no debe aplicar nada salvo la 999) y corre los tests de integración.
+    # Si el esquema no se puede construir, el CI falla y no se despliega.
     services:
       postgres:
         image: pgvector/pgvector:pg15
@@ -90,5 +90,10 @@ jobs:
           DATABASE_URL="$MNEMO_TEST_DATABASE_URL" python scripts/migrate.py
           DATABASE_URL="$MNEMO_TEST_DATABASE_URL" python scripts/migrate.py 2>&1 | tee second.log
           grep -q "listo: 0 pendientes aplicadas" second.log
-      - name: Tests contra la BD de prueba
-        run: python -m pytest -m testdb -q
+      - name: Integración completa contra la BD de prueba
+        run: |
+          export DATABASE_URL="$MNEMO_TEST_DATABASE_URL"
+          # El sembrado de la demo verifica certificados con claves de un solo uso.
+          export MNEMO_SIGNING_PRIVATE_KEY="$(openssl genpkey -algorithm Ed25519)"
+          export MNEMO_SIGNING_PUBLIC_KEY="$(printf '%s\n' "$MNEMO_SIGNING_PRIVATE_KEY" | openssl pkey -pubout)"
+          python -m pytest -m integration -q

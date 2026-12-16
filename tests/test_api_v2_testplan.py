@@ -74,7 +74,7 @@ def test_generate_with_hu_text_200():
 
     assert r.status_code == 200
     body = r.json()
-    assert "plan" in body
+    assert body["plan"]["origin_org_id"] == "org-1"
     assert "citations" in body
     assert body["citations"] == ["src-1"]
     mock_gen.assert_called_once()
@@ -241,7 +241,7 @@ def _xray_creds():
 
 
 def test_export_xray_200():
-    plan = _make_plan()
+    plan = dict(_make_plan(), origin_org_id="org-1")
 
     with patch("src.api_v2.XrayConfig") as MockConfig, \
          patch("src.api_v2.XrayClient") as MockClient:
@@ -263,7 +263,7 @@ def test_export_xray_200():
 
 def test_export_xray_503_not_configured():
     """XrayConfig.get returns None → 503."""
-    plan = _make_plan()
+    plan = dict(_make_plan(), origin_org_id="org-1")
 
     with patch("src.api_v2.XrayConfig") as MockConfig:
         mock_cfg_instance = MockConfig.return_value
@@ -282,7 +282,7 @@ def test_export_xray_503_not_configured():
 def test_export_xray_503_xray_not_configured_exc():
     """XrayNotConfigured raised by client → 503."""
     from src.xray.client import XrayNotConfigured
-    plan = _make_plan()
+    plan = dict(_make_plan(), origin_org_id="org-1")
 
     with patch("src.api_v2.XrayConfig") as MockConfig, \
          patch("src.api_v2.XrayClient") as MockClient:
@@ -303,7 +303,7 @@ def test_export_xray_503_xray_not_configured_exc():
 def test_export_xray_502_import_error():
     """XrayImportError from client → 502."""
     from src.xray.client import XrayImportError
-    plan = _make_plan()
+    plan = dict(_make_plan(), origin_org_id="org-1")
 
     with patch("src.api_v2.XrayConfig") as MockConfig, \
          patch("src.api_v2.XrayClient") as MockClient:
@@ -323,7 +323,7 @@ def test_export_xray_502_import_error():
 
 def test_export_xray_non_member_403():
     """XrayConfig.get raises PermissionError → 403."""
-    plan = _make_plan()
+    plan = dict(_make_plan(), origin_org_id="org-1")
 
     with patch("src.api_v2.XrayConfig") as MockConfig:
         mock_cfg_instance = MockConfig.return_value
@@ -340,7 +340,7 @@ def test_export_xray_non_member_403():
 
 def test_export_xray_no_auth_401():
     """No auth → 401."""
-    plan = _make_plan()
+    plan = dict(_make_plan(), origin_org_id="org-1")
     client = make_client(with_user=False)
 
     r = client.post(
@@ -352,7 +352,7 @@ def test_export_xray_no_auth_401():
 
 def test_export_xray_forwards_project_key():
     """I1: project_key from the request body is forwarded to import_plan."""
-    plan = _make_plan()
+    plan = dict(_make_plan(), origin_org_id="org-1")
 
     with patch("src.api_v2.XrayConfig") as MockConfig, \
          patch("src.api_v2.XrayClient") as MockClient:
@@ -377,7 +377,7 @@ def test_export_xray_forwards_project_key():
 
 def test_export_xray_membership_checked_before_client():
     """XrayConfig.get must be called (with user_id) before XrayClient is instantiated."""
-    plan = _make_plan()
+    plan = dict(_make_plan(), origin_org_id="org-1")
     call_order = []
 
     with patch("src.api_v2.XrayConfig") as MockConfig, \
@@ -408,3 +408,11 @@ def test_export_xray_membership_checked_before_client():
     assert call_order.index("config.get") < call_order.index("client_init"), (
         "Membership check (config.get) must happen before XrayClient instantiation"
     )
+
+
+def test_export_rejects_another_org_before_loading_credentials():
+    with patch("src.api_v2.XrayConfig") as config:
+        response = make_client().post("/v2/test-plan/export/xray", json={
+            "org_id": "org-2", "plan": {"origin_org_id": "org-1", "cases": []}})
+    assert response.status_code == 403
+    config.assert_not_called()

@@ -64,7 +64,7 @@ Cypress, Cucumber), más issues de Jira. Idempotente por `run_uid`.
 
 ## Las actas, verificables sin cuenta
 
-Tanto el acta de un run (`mnemo.cert.v3`) como el acta de traspaso (`mnemo.traspaso.v2`)
+Tanto el acta de un run (`mnemo.cert.v3`) como el acta de traspaso (`mnemo.traspaso.v3`)
 se firman con Ed25519 y se verifican en la página pública `/verify`, vía
 `POST /v2/certificates/verify`, u offline con la clave pública
 (`GET /v2/certificates/pubkey`). Si alguien retoca el contenido, la firma deja de cuadrar.

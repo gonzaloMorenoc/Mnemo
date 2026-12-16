@@ -95,3 +95,18 @@ def test_cucumber_ignora_background():
           b'{"type":"scenario","steps":[{"result":{"status":"failed"}}]}]}]')
     s = summarize("cucumber", js)
     assert s.total == 1 and s.failed == 1
+
+
+def test_all_skipped_never_complete():
+    reports = {
+        "junit": b'<testsuite tests="1"><testcase><skipped/></testcase></testsuite>',
+        "testng": b'<testng-results total="1" skipped="1"/>',
+        "robot": b'<robot><stat skip="1"/></robot>',
+        "playwright": b'{"stats":{"skipped":1}}',
+        "cypress": b'{"stats":{"tests":1,"pending":1}}',
+        "allure": b'[{"status":"skipped"}]',
+        "cucumber": b'[{"elements":[{"steps":[{"result":{"status":"skipped"}}]}]}]',
+    }
+    for source, data in reports.items():
+        result = summarize(source, data)
+        assert result.skipped == 1 and not result.complete, source

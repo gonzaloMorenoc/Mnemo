@@ -391,6 +391,7 @@ export interface TestCase {
 }
 
 export interface TestPlan {
+  origin_org_id?: string;
   summary: string;
   systems: string[];
   risks: string[];

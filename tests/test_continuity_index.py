@@ -75,6 +75,7 @@ def org_poblada():
             fallo(r2, ids[f])
         fallo(r1, ids["fam_c"])       # segundo fallo de fam_c, en el MISMO run
         fallo(r_otro, ids["fam_otro"])
+        fallo(run("otro-proyecto"), ids["fam_otro"])
 
         cur.execute("insert into public.triage_corrections (org_id, family_id,"
                     " engine_category, human_category, reason, corrected_by)"
@@ -168,3 +169,49 @@ def test_list_projects_une_runs_y_conocimiento(org_poblada):
     projects = list_projects(user_id=org_poblada["user"], org_id=org_poblada["org"])
     # «sin-runs» solo tiene conocimiento: también es un proyecto de la org.
     assert projects == ["cont-proj", "otro-proyecto", "sin-runs"]
+
+
+def test_snapshot_project_scope_domain_and_latest_reason(org_poblada):
+    from src.continuity.manifest import read_snapshot, compute_deposit
+    from src.defects.repository import AssuranceRepository
+
+    org, user = org_poblada["org"], org_poblada["user"]
+    args = dict(user_id=user, org_id=org, project=PROJ)
+    baseline = read_snapshot(**args)
+    with psycopg.connect(DBURL) as conn:
+        conn.execute("insert into public.qa_knowledge (org_id, project, kind, title, created_by, defect_family_id)"
+                     " select org_id, 'otro-proyecto', 'leccion', 'Exclusiva', %s, id"
+                     " from public.defect_families where org_id=%s and label='flaky'", (user, org))
+    assert read_snapshot(**args) == baseline
+    with psycopg.connect(DBURL) as conn:
+        conn.execute("update public.qa_knowledge set domain='nuevo' where org_id=%s and kind='regla_negocio'", (org,))
+        fam = conn.execute("select defect_family_id from public.qa_knowledge where org_id=%s"
+                           " and project=%s and kind='leccion'", (org, PROJ)).fetchone()[0]
+    idx, deposit = read_snapshot(**args)
+    assert deposit != baseline[1] and idx["score"] != baseline[0]["score"]
+    assert compute_deposit(**args) == deposit
+    repo = AssuranceRepository(DBURL)
+    repo.set_family_label(user_id=user, family_id=str(fam), label="infra", reason=None)
+    idx, current = read_snapshot(**args)
+    assert current != deposit and idx["inventario"]["etiquetas_con_razon"] == 0
+
+
+def test_legacy_handover_keeps_original_digest(org_poblada):
+    import hashlib
+    from src.certify.signing import canonical_json
+    from src.continuity.manifest import compute_deposit
+
+    args = dict(user_id=org_poblada["user"], org_id=org_poblada["org"], project="sin-runs")
+    # Reconstruir en forma independiente los seis campos del esquema histórico v2.
+    with psycopg.connect(DBURL) as conn:
+        rows = conn.execute("select id::text, kind, title, challenge, approach, outcome"
+                            " from public.qa_knowledge where org_id=%s and project=%s order by id",
+                            (args["org_id"], args["project"])).fetchall()
+    lines = []
+    for row in rows:
+        item = dict(zip(("id", "tipo", "title", "challenge", "approach", "outcome"), row))
+        lines.append(row[0] + ":" + hashlib.sha256(canonical_json(item)).hexdigest())
+    expected = hashlib.sha256("\n".join(lines).encode()).hexdigest()
+    assert len(lines) == 4
+    assert compute_deposit(**args, legacy=True)["sha256"] == expected
+    assert compute_deposit(**args)["sha256"] != expected
