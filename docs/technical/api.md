@@ -261,6 +261,7 @@ Se verifica por la misma puerta pública que el acta de release. Las actas v2 co
 |---|---|---|---|
 | `POST` | `/v2/knowledge` | Crea un ítem: `{org_id, kind, title, challenge?, approach?, outcome?, domain?, tags[], project?, defect_family_id?, run_id?}`. 400 si el kind no es válido; 403 si no es miembro | JWT + miembro |
 | `GET` | `/v2/knowledge?org_id=&kind=&domain=&project=&status=&defect_family_id=` | Lista ítems (filtros opcionales) | JWT + miembro |
+| `GET` | `/v2/knowledge/insights?org_id=&project=&days=90` | Revisión de antigüedad, discrepancias e impacto. Requiere un proyecto concreto. Devuelve 404 si no está disponible y 422 si faltan parámetros | JWT + miembro |
 | `GET` | `/v2/knowledge/{item_id}?org_id=` | Un ítem; `org_id` es obligatorio (422 si falta); 404 si no existe | JWT + miembro |
 | `GET` | `/v2/knowledge/{item_id}/revisions?org_id=` | Historial descendente con `revision`, `recorded_at`, `actor_id` y `content`. 404 si no está disponible | JWT + miembro |
 | `PATCH` | `/v2/knowledge/{item_id}` | `{org_id, expected_revision?, …campos}` edita `kind`, `title`, `challenge`, `approach`, `outcome`, `domain`, `tags`, `project` o `status` (`activo` / `obsoleto`). 404 si no existe o sin permiso | JWT + autor, u owner/admin |
@@ -277,6 +278,22 @@ Se verifica por la misma puerta pública que el acta de release. Las actas v2 co
 **Importación.** Desde la migración 040 (PostgreSQL 15 o posterior), una referencia externa se deduplica dentro de su organización y proyecto. Las aprobaciones y rechazos previos se conservan al reimportar en el mismo proyecto. Aplica la migración junto con el cambio del servidor, porque cambia la clave de conflicto del importador.
 
 `kind` ∈ `regla_negocio`, `flujo`, `riesgo`, `glosario`, `leccion`, `reto`, `patron`, `runbook`, `dato_prueba`, `contacto`, `decision`. El contenido de las familias en la búsqueda incluye la razón de la etiqueta humana.
+
+### Revisión de la memoria
+
+En **Conocimiento → Revisión** selecciona un proyecto en la cabecera. La consulta se calcula al abrir la vista o actualizarla. No modifica datos, no consulta Jira o Confluence y no utiliza un proveedor de IA. Incluye las fichas del proyecto y las compartidas con la organización. Excluye contactos y datos de prueba.
+
+La respuesta incluye `project`, `days`, `analyzed`, `partial` y tres listas. Cada referencia identifica la ficha y su revisión, título, proyecto, dominio y origen.
+
+- `stale` muestra fichas activas sin editar durante al menos `days` días completos (1–3650, por defecto 90). Cuando no hay ediciones se utiliza la fecha de creación. Es un criterio de revisión y no un vencimiento automático.
+- `conflicts` ofrece ejemplos de discrepancias entre fichas activas del mismo dominio, con las dos frases originales. Busca negaciones, términos opuestos y cantidades enteras con unidades reconocidas en frases casi idénticas. Las frases de hasta dos palabras requieren el mismo título. Dos fichas sin dominio también pueden compararse. El detector no interpreta excepciones, paráfrasis ni equivalencias entre unidades. Revisa las condiciones antes de editar.
+- `impacts` compara la última revisión con la inmediatamente anterior. Incluye retiradas y omite revisiones anteriores de otros proyectos o tipos privados. Relaciona riesgos activos por dominio anterior o actual y por familia de defectos. Busca pruebas por familia de defectos observada en ese proyecto o por la etiqueta exacta `test:nombre de prueba` en cualquiera de las dos versiones. Un nombre repetido en suites distintas se agrupa. Cada prueba cuenta una vez.
+
+**Ejemplo de uso.** Añade `test:login_otp` a una regla. Cambia su límite de 3 a 5 intentos y ejecuta la prueba en el proyecto seleccionado. En Impacto comprueba la revisión, el resultado y el identificador de ejecución. Si otra ficha del dominio mantiene la misma frase con 3 intentos, Discrepancias mostrará ambas versiones para contrastarlas.
+
+**Lectura de los resultados.** `passing` cuenta solo las pruebas vinculadas cuyo último resultado es `pass` y cuyo registro de ejecución es posterior al cambio. Ante empates se prioriza fallo, intermitencia, omisión y finalmente aprobado. `before` indica un registro previo o simultáneo y `unknown` indica ausencia de resultados. La hora de ingesta puede diferir de la ejecución real. Este recuento orienta la regresión y no acredita cobertura funcional ni modifica el control de publicación.
+
+**Alcance.** Se consideran las 500 fichas más recientes, hasta 128 patrones por ficha y hasta 20.000 filas de resultados y fallos en las 100 ejecuciones más recientes. Se devuelven hasta 50 avisos por categoría. `partial` avisa al superar alguno de esos límites. Para cada impacto se incluyen hasta 10 riesgos y 15 pruebas, con sus totales en `risk_count` y `test_count`. Las fichas anteriores a la migración 039 solo tienen historial a partir de su primera revisión registrada.
 
 ### Propuestas («la IA propone, el humano aprueba»)
 

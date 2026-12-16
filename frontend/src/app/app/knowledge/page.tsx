@@ -15,6 +15,7 @@ import {
 } from "@/lib/api/endpoints";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import type { KnowledgeAnswer, KnowledgeSource } from "@/lib/api/types";
+import { KnowledgeInsights } from "@/components/knowledge/KnowledgeInsights";
 import { KnowledgeBrowser } from "@/components/knowledge/KnowledgeBrowser";
 import { KnowledgeImportPanel } from "@/components/knowledge/KnowledgeImportPanel";
 import { KnowledgeProposalsPanel } from "@/components/knowledge/KnowledgeProposalsPanel";
@@ -51,7 +52,7 @@ const EMPTY_FORM = {
   tags: "",
 };
 
-const TAB_VALUES = new Set(["preguntar", "explorar", "propuestas", "capturar"]);
+const TAB_VALUES = new Set(["preguntar", "explorar", "propuestas", "capturar", "revision"]);
 
 export default function KnowledgePage() {
   const { activeOrgId } = useActiveOrg();
@@ -193,14 +194,19 @@ function ScopedKnowledge() {
       </div>
 
       <Tabs value={tab} onValueChange={setTab} className="max-w-2xl">
-        <TabsList>
+        <TabsList className="h-auto flex-wrap">
           <TabsTrigger value="preguntar">Preguntar</TabsTrigger>
           <TabsTrigger value="explorar">Explorar</TabsTrigger>
           <TabsTrigger value="propuestas">
             Propuestas{nPending > 0 ? ` (${nPending})` : ""}
           </TabsTrigger>
           <TabsTrigger value="capturar">Capturar</TabsTrigger>
+          <TabsTrigger value="revision">Revisión</TabsTrigger>
         </TabsList>
+
+        <TabsContent value="revision" className="mt-4">
+          <KnowledgeInsights orgId={activeOrgId} project={activeProject} />
+        </TabsContent>
 
         <TabsContent value="capturar" className="mt-4 space-y-6">
       {/* Importar desde Jira: puebla la bandeja de propuestas (curación) */}

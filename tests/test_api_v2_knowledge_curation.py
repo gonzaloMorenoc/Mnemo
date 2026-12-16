@@ -101,3 +101,16 @@ def test_missing_or_inaccessible_history():
     repo.revisions.return_value = []
     assert make_client(repo).get("/v2/knowledge/k1/revisions?org_id=o1").status_code == 404
     repo.revisions.assert_called_once_with(user_id="user-1", org_id="o1", item_id="k1")
+
+
+def test_insights_require_project_and_read_only_current_user():
+    repo = MagicMock()
+    client = make_client(repo)
+    url = "/v2/knowledge/insights?org_id=o"
+    assert client.get(url).status_code == 422
+    assert client.get(url + "&project=A&days=0").status_code == 422
+    repo.insights.return_value = None
+    assert client.get(url + "&project=A").status_code == 404
+    repo.insights.assert_called_once_with(user_id="user-1", org_id="o", project="A", days=90)
+    repo.insights.return_value = {"analyzed": 1}
+    assert client.get(url + "&project=A").json() == {"analyzed": 1}

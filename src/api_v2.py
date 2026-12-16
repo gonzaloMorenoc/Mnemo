@@ -13,6 +13,7 @@ from fastapi import (
     File,
     Form,
     HTTPException,
+    Query,
     Request,
     UploadFile,
 )
@@ -2048,6 +2049,23 @@ def import_knowledge(
     except psycopg.Error as exc:
         raise HTTPException(status_code=502, detail="Database error") from exc
     return KnowledgeImportResponse(**out)
+
+
+@router.get("/knowledge/insights")
+def knowledge_insights(
+    org_id: str,
+    project: str = Query(min_length=1, max_length=300),
+    days: int = Query(default=90, ge=1, le=3650),
+    user: AuthenticatedUser = Depends(get_current_user),
+    repo: QaKnowledgeRepository = Depends(get_knowledge_repo),
+) -> Dict[str, Any]:
+    try:
+        report = repo.insights(user_id=user.user_id, org_id=org_id, project=project, days=days)
+    except psycopg.Error as exc:
+        raise HTTPException(status_code=502, detail="No se pudo analizar la memoria") from exc
+    if report is None:
+        raise HTTPException(status_code=404, detail="Proyecto no disponible")
+    return report
 
 
 @router.get("/knowledge/{item_id}", response_model=Dict[str, Any])

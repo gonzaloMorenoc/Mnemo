@@ -490,3 +490,42 @@ export interface Project {
   runs: number;
   knowledge: number;
 }
+
+export interface KnowledgeReference {
+  id: string;
+  title: string;
+  domain: string | null;
+  project: string | null;
+  source: string;
+  revision: number;
+}
+
+export interface KnowledgeInsightsReport {
+  project: string;
+  days: number;
+  analyzed: number;
+  partial: boolean;
+  stale: (KnowledgeReference & { age_days: number })[];
+  conflicts: {
+    left: KnowledgeReference;
+    right: KnowledgeReference;
+    left_quote: string;
+    right_quote: string;
+    rule: "quantity" | "negation" | "polarity";
+  }[];
+  impacts: (KnowledgeReference & {
+    changed_at: string;
+    fields: string[];
+    risk_count: number;
+    risks: (KnowledgeReference & { via: "family" | "domain" })[];
+    passing: number;
+    test_count: number;
+    tests: {
+      name: string;
+      via: "family" | "tag";
+      run_id: string | null;
+      ran_at: string | null;
+      state: "pass" | "fail" | "flaky" | "skipped" | "before" | "unknown";
+    }[];
+  })[];
+}
