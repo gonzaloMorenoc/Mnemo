@@ -195,7 +195,7 @@ Con un token atado a un proyecto, todo se limita a ese proyecto (más el conocim
 
 | Método | Ruta | Descripción | Auth |
 |---|---|---|---|
-| `POST` | `/v2/actions/run/{run_id}/propose` | Propone acciones sobre los veredictos del run → `{quarantine, ticket, self_heal, skipped}` | JWT + miembro |
+| `POST` | `/v2/actions/run/{run_id}/propose` | Cuenta las propuestas guardadas por tipo en `{quarantine, ticket, self_heal, skipped}`. Devuelve 409 si el triaje ha cambiado y conserva la bandeja vigente | JWT + miembro |
 | `GET` | `/v2/actions?org_id=&status=` | Acciones de la org; `status` opcional ∈ `proposed` / `approved` / `rejected` / `materializing` / `materialized` (otro valor → 400) | JWT + miembro |
 | `POST` | `/v2/actions/{action_id}/approve` | Aprueba y materializa (p. ej. quarantine → PR en GitHub) → `{approved, materialized, artifact_ref}`. 400 datos inválidos, 503 GitHub App sin configurar, 502 error de la API de GitHub | JWT + miembro |
 | `POST` | `/v2/actions/{action_id}/reject` | `{reason}` → `{rejected}` | JWT + miembro |
