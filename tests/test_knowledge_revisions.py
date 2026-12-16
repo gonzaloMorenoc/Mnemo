@@ -111,6 +111,35 @@ def test_project_risk_cannot_be_covered_by_another_client(org):
         assert [row[0] for row in rows] == [risk["id"]]
 
 
+def test_diagnostics_preserve_explicit_status(org, monkeypatch):
+    from src.knowledge import insights
+
+    repo = QaKnowledgeRepository(DBURL, Mock())
+    repo.embedder.embed.return_value = [1.0] + [0.0] * 383
+    source = repo.create_item(**org, kind="decision", title="Pagos", project="A",
+                              tags=["test:checkout", "test:legacy", "test:duplicate"])
+    repo.update_item(**org, item_id=source["id"], fields={"approach": "Nuevo flujo"})
+    with psycopg.connect(DBURL) as conn:
+        run = conn.execute("insert into public.test_runs(org_id,project,source)"
+                           " values (%s,'A','junit') returning id", (org["org_id"],)).fetchone()[0]
+        fid = conn.execute("insert into public.defect_families(scope,org_id,signature,title)"
+                           " values ('org',%s,'sig','Error') returning id", (org["org_id"],)).fetchone()[0]
+        for name, status in [("checkout", "flaky"), ("duplicate", "flaky"), ("duplicate", "fail")]:
+            conn.execute("insert into public.test_results(run_id,org_id,test_name,status)"
+                         " values (%s,%s,%s,%s)", (run, org["org_id"], name, status))
+        for name in ("checkout", "legacy"):
+            conn.execute("insert into public.failures(run_id,org_id,test_name,fingerprint,file,message,defect_family_id)"
+                         " values (%s,%s,%s,%s,%s,'Timeout',%s)",
+                         (run, org["org_id"], name, name, name + ".py", fid))
+    monkeypatch.setattr(insights, "MAX_RESULTS", 3)
+    report = repo.insights(**org, project="A", days=90)
+    impact, = report["impacts"]
+    assert {t["name"]: t["state"] for t in impact["tests"]} == {
+        "checkout": "flaky", "legacy": "fail", "duplicate": "fail",
+    }
+    assert not report["partial"]
+
+
 def test_project_insights_scope_evidence_and_detect_post_change_failure(org):
     repo = QaKnowledgeRepository(DBURL, Mock())
     repo.embedder.embed.return_value = [1.0] + [0.0] * 383
