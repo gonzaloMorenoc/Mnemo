@@ -49,3 +49,25 @@ test("en móvil el detalle queda a la vista y los tickets se conservan al volver
   await page.goBack();
   await expect(detail.getByRole("status")).toContainText("M-092");
 });
+
+for (const [sector, run, next, answer] of [
+  ["banca", "B-412", "B-413", "Dos firmas simultáneas"],
+  ["seguros", "S-806", "S-807", "500 €, porque"],
+]) {
+  test(`acceso directo, relevo y cambio de sector en ${sector}`, async ({ page }) => {
+    await page.goto("/demo#" + sector);
+    await page.getByText("Ver " + run).click();
+    await expect(page).toHaveURL(new RegExp("#" + sector + "/ejecucion/" + run + "$"));
+    await page.reload();
+    await page.getByText(/Simular ticket/).click();
+    await page.getByText("Ver corrección web · " + next).click();
+    await page.getByText("Ensayar el relevo").click();
+    await page.getByText(answer, { exact: false }).click();
+    await expect(page.getByText("Relevo superado")).toBeVisible();
+    await page.getByText("Reiniciar demo").click();
+    await expect(page.getByText("Ver " + run)).toBeVisible();
+    await page.getByRole("link", { name: "Comercio" }).click();
+    await expect(page.getByText("Ver W-217")).toBeVisible();
+    await expect(page.getByText("Ver " + run)).toHaveCount(0);
+  });
+}

@@ -52,3 +52,6 @@
   .art { max-width: 285px; }
   .demo article { padding: 17px; }
 }
+.cases { display: flex; gap: clamp(14px, 3vw, 36px); border-bottom: 1px solid #d5deed; }
+.cases a { padding: 12px 0; color: #475675; font-size: 14px; font-weight: 700; border-bottom: 3px solid transparent; }
+.cases a[aria-current], .cases a:hover { color: var(--primary); border-color: currentColor; }

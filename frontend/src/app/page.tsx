@@ -43,7 +43,7 @@ export default function HomePage() {
                   Verificar un acta <ArrowUpRight size={15} aria-hidden />
                 </Link>
               </div>
-              <p className="mt-3 text-xs text-slate-600">Sin registro · 2 min · Datos ficticios</p>
+              <p className="mt-3 text-xs text-slate-600">Sin registro · Comercio, banca y seguros · Datos ficticios</p>
             </section>
             <ContinuityFigure />
           </div>

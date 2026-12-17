@@ -1,10 +1,18 @@
 # Demo sin registro
 
+[Comercio](https://mnemo-qa-demo.vercel.app/#comercio) · [Banca](https://mnemo-qa-demo.vercel.app/#banca) · [Seguros](https://mnemo-qa-demo.vercel.app/#seguros)
+
+Los tres sectores usan datos ficticios. Elige un caso en la barra superior. Al cambiar de sector se descartan los cambios de la visita. Reiniciar mantiene el sector elegido. El fragmento del enlace identifica la vista, sin incluir respuestas ni tickets. Por ejemplo, `/demo#banca/ejecucion/B-412` abre las transferencias simultáneas y `/demo#seguros/ejecucion/S-806` muestra la doble franquicia. Los enlaces sin sector siguen abriendo comercio.
+
+La publicación independiente de Vercel se actualiza por separado de la aplicación. Con las dependencias de frontend instaladas, ejecuta `bash scripts/build-public-demo.sh` desde la raíz. Usa únicamente el directorio `out` indicado al final para actualizar el proyecto `mnemo-qa-demo`. La exportación excluye la sesión y dirige los enlaces de inicio y registro a la aplicación principal.
+
+## Comercio
+
 Abre `/demo` o pulsa «Explorar demo» en la portada. El recorrido guiado cubre cinco vistas en unos dos minutos. También puedes compartir una vista concreta, como `/demo#ejecucion/W-217` o `/demo#relevo`.
 
 La tienda Bruma es ficticia. Los cambios viven en memoria y se pierden al recargar o pulsar «Reiniciar demo». La demo pública es independiente del [guion con sesión](guion.md). Las pruebas de extremo a extremo de ese guion conservan sus propios datos.
 
-El caso se define en `frontend/src/app/demo/story.ts`. Al cambiar las fichas, revisa las preguntas asociadas, los índices iniciales y las pruebas de `Demo.test.tsx`. La simulación conserva el veredicto histórico aunque el visitante cambie la clasificación de una familia. Cada ticket de prueba pertenece solo a la ejecución donde se creó. La corrección de W-218 acredita el resultado de la web. En móvil la última ejecución, M-094, sigue incompleta.
+El caso de comercio se define en `frontend/src/app/demo/story.ts`. Los de banca y seguros se encuentran en `scenarios.ts`. Al cambiar las fichas, revisa las preguntas asociadas, los índices iniciales y las pruebas de `Demo.test.tsx`. La simulación conserva el veredicto histórico aunque el visitante cambie la clasificación de una familia. Cada ticket de prueba pertenece solo a la ejecución donde se creó. La corrección de W-218 acredita el resultado de la web. En móvil la última ejecución, M-094, sigue incompleta.
 
 Los enlaces directos aceptan `#proyecto`, `#grafo`, `#defecto`, `#ejecucion` y `#relevo`. Para abrir un caso concreto se puede añadir un identificador de familia, como `#defecto/1`, o de ejecución, como `#ejecucion/M-094`. Una referencia desconocida muestra un aviso y permite volver al proyecto conservando los cambios de la visita.
 

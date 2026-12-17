@@ -8,26 +8,15 @@ import { Atlas } from "@/components/brain/Atlas";
 import { KnowledgeGraphView } from "@/components/graph/knowledge-graph-view";
 import { VerdictBadge } from "@/components/ui/verdict-badge";
 import { CategoryBadge, CATEGORY_LABEL } from "@/components/ui/category-badge";
-import { continuity, families, graph, notes, projects, runs } from "./story";
+import { continuity, type Scenario } from "./story";
+import { scenarios } from "./scenarios";
 import s from "./demo.module.css";
 
 const sections = ["Project Brain", "Grafo", "Defect DNA", "Autopilot", "Relevo"];
 const paths = ["proyecto", "grafo", "defecto", "ejecucion", "relevo"];
-const guide = [
-  "Compara los dos proyectos. ¿Dónde sería más difícil sustituir al responsable de QA?",
-  "Selecciona Reembolso duplicado y sigue su linaje hasta la ejecución W-217.",
-  "Consulta el motivo de la etiqueta y abre W-217 para revisar la evidencia.",
-  "Compara W-217 con W-218. ¿Qué prueba permitió desbloquear la entrega?",
-  "Resuelve la incidencia como si hoy fuera tu primer día en el equipo.",
-];
-const next = ["Explorar el grafo", "Ver el defecto", "Revisar W-217", "Ensayar el relevo", "Terminar visita"];
-const answers = ["Enviar otra solicitud con una clave nueva.", "Consultar el movimiento y reutilizar la clave si falta el abono.", "Devolver los 60 € del pedido original."];
-const verdict = (r: typeof runs[number]) => r.incomplete ? "sin_confirmar" : r.failures.length ? "no-apto" : "apto";
+const verdict = (r: Scenario["runs"][number]) => r.incomplete ? "sin_confirmar" : r.failures.length ? "no-apto" : "apto";
 
-const initialRun = "W-217";
-const correctedRun = "W-218";
-
-function resolveLocation(hash: string) {
+function resolveLocation(hash: string, { families, runs, initialRun }: Scenario) {
   const [path, id, ...extra] = (hash || paths[0]).split("/");
   const section = paths.indexOf(path);
   const familyId = id === undefined ? 0 : families.findIndex((_, i) => String(i) === id);
@@ -45,15 +34,31 @@ function subscribe(update: () => void) {
 export function Demo() {
   const hash = useSyncExternalStore(subscribe, () => location.hash.slice(1), () => "");
   const [version, reset] = useState(0);
-  return <Visit key={version} hash={hash} restart={() => {
-    window.history.replaceState(null, "", location.pathname);
-    reset(v => v + 1);
-    window.scrollTo(0, 0);
-  }} />;
+  const [slug, ...rest] = hash.split("/");
+  const selected = scenarios.find(item => item.slug === slug);
+  const scenario = selected ?? scenarios[0];
+  const prefix = selected ? slug + "/" : "";
+  return <Visit key={scenario.slug + version} scenario={scenario} prefix={prefix}
+    hash={selected ? rest.join("/") : hash} restart={() => {
+      window.history.replaceState(null, "", location.pathname + location.search + (selected ? "#" + slug : ""));
+      reset(v => v + 1);
+      window.scrollTo(0, 0);
+    }} />;
 }
 
-function Visit({ hash, restart }: { hash: string; restart: () => void }) {
-  const { section, familyId, run } = resolveLocation(hash);
+function Visit({ hash, scenario, prefix, restart }: {
+  hash: string; scenario: typeof scenarios[number]; prefix: string; restart: () => void;
+}) {
+  const { families, runs, notes, projects, graph, initialRun, correctedRun, answers } = scenario;
+  const { section, familyId, run } = resolveLocation(hash, scenario);
+  const guide = [
+    `Compara los dos proyectos. ¿Dónde sería más difícil sustituir al responsable de QA?`,
+    `Selecciona ${families[0].title} y sigue su linaje hasta la ejecución ${initialRun}.`,
+    `Consulta el motivo de la etiqueta y abre ${initialRun} para revisar la evidencia.`,
+    `Compara ${initialRun} con ${correctedRun}. ¿Qué prueba permitió desbloquear la entrega?`,
+    `Resuelve la incidencia como si hoy fuera tu primer día en el equipo.`,
+  ];
+  const next = [`Explorar el grafo`, `Ver el defecto`, `Revisar ${initialRun}`, `Ensayar el relevo`, `Terminar visita`];
   const main = useRef<HTMLElement>(null);
   const detail = useRef<HTMLElement>(null);
   const previous = useRef(hash);
@@ -61,7 +66,7 @@ function Visit({ hash, restart }: { hash: string; restart: () => void }) {
 
   useLayoutEffect(() => {
     if (previous.current === hash) return;
-    const before = resolveLocation(previous.current);
+    const before = resolveLocation(previous.current, scenario);
     previous.current = hash;
     if (before.section !== section) {
       main.current?.querySelector("h1")?.focus({ preventScroll: true });
@@ -70,24 +75,24 @@ function Visit({ hash, restart }: { hash: string; restart: () => void }) {
       detail.current?.focus({ preventScroll: true });
       detail.current?.scrollIntoView?.({ block: "start" });
     }
-  }, [hash, section]);
+  }, [hash, section, scenario]);
   const [guided, setGuided] = useState(false);
   const [project, setProject] = useState(0);
   const [labels, setLabels] = useState(families.map(f => f.category));
   const [answer, setAnswer] = useState<number>();
   const [tickets, setTickets] = useState<string[]>([]);
   const [receipt, setReceipt] = useState(false);
-  const index = continuity(project);
+  const index = continuity(project, scenario);
   const family = families[familyId];
   const ticket = run && tickets.includes(run.id);
   const compare = section === 3 && run?.id !== correctedRun;
   const guideAction = compare
-    ? run?.id === initialRun ? "Ver corrección web · W-218" : "Volver al caso · W-217"
+    ? run?.id === initialRun ? `Ver corrección web · ${correctedRun}` : `Volver al caso · ${initialRun}`
     : next[section];
 
   function go(step: number, item?: string) {
     const target = paths[step] + (item ? "/" + item : "");
-    if (hash !== target) window.location.assign("#" + target);
+    if (hash !== target) window.location.assign("#" + prefix + target);
     setReceipt(false);
     if (step === section && hash === target) window.scrollTo(0, 0);
   }
@@ -100,13 +105,17 @@ function Visit({ hash, restart }: { hash: string; restart: () => void }) {
       <Link prefetch={false} href="/signup">Crear cuenta <ArrowUpRight size={15} /></Link>
     </header>
     <main ref={main}>
+      <div className={s.cases} role="group" aria-label="Casos por sector">
+        {scenarios.map(item => <a key={item.slug} href={"#" + item.slug}
+          aria-current={scenario.slug === item.slug ? "true" : undefined}>{item.sector}</a>)}
+      </div>
       <nav aria-label="Secciones de la demo">
         {sections.map((name, i) => <button key={name} aria-current={section === i ? "page" : undefined}
           onClick={() => go(i)}><small>0{i + 1}</small>{name}</button>)}
       </nav>
       {section < 0 ? <article role="alert">
         <h1 tabIndex={-1}>Enlace de demo no disponible</h1>
-        <p>Esta vista no existe en el caso de Bruma. Puedes volver al proyecto sin perder tus cambios.</p>
+        <p>Esta vista no existe en el caso de {scenario.company}. Puedes volver al proyecto sin perder tus cambios.</p>
         <button className={s.primary} onClick={() => go(0)}>Volver al proyecto</button>
       </article> : <div ref={guideBar} className={s.guide}>
         {guided ? <>
@@ -118,18 +127,18 @@ function Visit({ hash, restart }: { hash: string; restart: () => void }) {
             else go((section + 1) % sections.length);
           }}>{guideAction} <ArrowRight size={15}/></button>
         </> : <>
-          <span>Explora a tu ritmo. Los cambios se pierden al salir o recargar.</span>
+          <span>Sin registro. Al cambiar de sector, salir o recargar se reinicia el caso.</span>
           <button onClick={() => { setGuided(true); setAnswer(undefined); go(0); }}>Visita guiada · 2 min <ArrowRight size={16}/></button>
         </>}
       </div>}
       {section === 0 && <>
         <div className={s.hero}>
           <div>
-            <small>Tienda Bruma · 16 dic 2026 · 10:15</small>
-            <h1 tabIndex={-1}>Un pedido.<br/><em>Dos reembolsos.</em></h1>
-            <p>Hoy te haces cargo de las pruebas de pagos. El banco ha abonado dos veces 24 € tras un corte de red. ¿Se puede publicar la versión web?</p>
+            <small>{scenario.company} · 16 dic 2026 · 10:15</small>
+            <h1 tabIndex={-1}>{scenario.heading[0]}<br/><em>{scenario.heading[1]}</em></h1>
+            <p>{scenario.intro}</p>
             <button className={s.primary} onClick={() => go(1)}>Seguir la pista <ArrowRight size={16}/></button>
-            <button onClick={() => go(3)}>Ver W-217</button>
+            <button onClick={() => go(3, initialRun)}>Ver {initialRun}</button>
           </div>
           <div className={s.art}><Atlas /></div>
         </div>
@@ -137,7 +146,7 @@ function Visit({ hash, restart }: { hash: string; restart: () => void }) {
           <section><h2>Continuidad del equipo</h2>
             <p>Conocimiento disponible al inicio del caso, sobre 100. Elige un proyecto para consultar el desglose.</p>
             {projects.map((name, i) => <button key={name} className={s.row} aria-pressed={project === i} onClick={() => setProject(i)}>
-              {name}<strong>{continuity(i).score}</strong>
+              {name}<strong>{continuity(i, scenario).score}</strong>
             </button>)}
           </section>
           <section><small>{projects[project]} · Índice inicial</small>
@@ -206,46 +215,46 @@ function Visit({ hash, restart }: { hash: string; restart: () => void }) {
               <p>{run.total - run.failures.length} de {run.total} pruebas recibidas han pasado.</p>
               {run.failures.map(i => <button className={s.row} key={i} onClick={() => go(2, String(i))}>
                 {families[i].test} ↗ <CategoryBadge category={labels[i]}/></button>)}
-              {run.incomplete ? <p>El banco dejó de responder. Faltan resultados para confirmar la entrega.</p>
+              {run.incomplete ? <p>{families[run.failures[0]].title}. Faltan resultados para confirmar la entrega.</p>
                 : run.failures.length ? <>
-                  <p>Dos abonos de 24 € para la misma referencia. Falta cubrir el reintento tras un corte.</p>
+                  <p>{families[run.failures[0]].reason}</p>
                   <button aria-pressed={ticket} onClick={() => setTickets(previous => previous.includes(run.id)
                     ? previous.filter(id => id !== run.id) : [...previous, run.id])}>
-                    {ticket ? "Ticket simulado · Deshacer" : "Simular ticket de reembolso"}</button>
+                    {ticket ? "Ticket simulado · Deshacer" : "Simular ticket " + scenario.ticket}</button>
                   {ticket && <p role="status">Incidencia de ejemplo para {run.id} · {projects[run.project]}. No se ha enviado a Jira.</p>}
                 </> : <>
-                  <p>Se reutilizó la clave de idempotencia. La nueva prueba retryAfterTimeout confirma un único abono de 24 €. La prueba del cupón también pasó.</p>
+                  <p>{scenario.evidence}</p>
                   <button onClick={() => setReceipt(!receipt)} aria-expanded={receipt}>Ver acta de ejemplo</button>
                   {receipt && <p>{run.id} · Apto · {run.total} pruebas superadas · Simulación sin firma ni validez externa.</p>}
                 </>}
             </article>
             {run.project === 1 ? <p>La corrección de la web aún no se ha verificado en la aplicación móvil.</p>
               : !guided && <button className={s.primary} onClick={() => run.id === correctedRun ? go(4) : go(3, correctedRun)}>
-                {run.id === correctedRun ? "Ensayar el relevo" : "Ver corrección web · W-218"} <ArrowRight size={16}/>
+                {run.id === correctedRun ? "Ensayar el relevo" : `Ver corrección web · ${correctedRun}`} <ArrowRight size={16}/>
               </button>}
-            {run.id === correctedRun && <button onClick={() => go(3, initialRun)}>Comparar con W-217</button>}
+            {run.id === correctedRun && <button onClick={() => go(3, initialRun)}>Comparar con {initialRun}</button>}
           </section>
         </div>
       </>}
       {section === 4 && <>
         <h1 tabIndex={-1}>Ensayo de relevo</h1>
         <div className={s.columns}>
-          <section><small>Turno de tarde · Pagos</small>
-            <h2>El banco tarda en responder. ¿Qué haces antes de repetir la devolución?</h2>
+          <section><small>Turno de tarde · {notes[0].domain}</small>
+            <h2>{scenario.question}</h2>
             {answers.map((a, i) => <button key={a} className={s.row} aria-pressed={answer === i} onClick={() => setAnswer(i)}>{a}</button>)}
           </section>
           <article aria-live="polite">
             <small>Memoria del equipo · Respuesta preparada</small>
             {answer === undefined ? <p>Elige una acción para contrastarla con lo que aprendió el equipo.</p> : <>
-              <h2>{answer === 1 ? "Relevo superado" : "Revisa el riesgo de duplicar el pago"}</h2>
+              <h2>{answer === scenario.correct ? "Relevo superado" : scenario.retry}</h2>
               <p>{notes[1].body}</p>
-              <button onClick={() => go(2)}>Fuente · Reembolso duplicado ↗</button>
+              <button onClick={() => go(2)}>Fuente · {families[0].title} ↗</button>
               <button onClick={() => setAnswer(undefined)}>Repetir</button>
             </>}
           </article>
         </div>
       </>}
     </main>
-    <footer>Bruma · Escenario de prueba 01. Las acciones se simulan en tu navegador. No se envían tickets ni se firman actas.</footer>
+    <footer>{scenario.company} · {scenario.sector}. Las acciones se simulan en tu navegador. No se envían tickets ni se firman actas.</footer>
   </div>;
 }

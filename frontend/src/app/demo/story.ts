@@ -50,8 +50,28 @@ export const notes: Note[] = [
     body: "El equipo de entornos mantiene el simulador. Adjunta el identificador de ejecución al aviso." },
 ];
 
+export type Scenario = {
+  slug: string; sector: string; company: string; projects: string[];
+  heading: [string, string]; intro: string; ticket: string; evidence: string;
+  question: string; answers: string[]; correct: number; retry: string;
+  families: typeof families; notes: Note[]; runs: Run[];
+  initialRun: string; correctedRun: string;
+};
+
+export const shop: Scenario = {
+  slug: "comercio", sector: "Comercio", company: "Tienda Bruma", projects, notes, families, runs,
+  initialRun: "W-217", correctedRun: "W-218",
+  heading: ["Un pedido.", "Dos reembolsos."],
+  intro: "Hoy te haces cargo de las pruebas de pagos. El banco ha abonado dos veces 24 € tras un corte de red. ¿Se puede publicar la versión web?",
+  ticket: "de reembolso",
+  evidence: "Se reutilizó la clave de idempotencia. La nueva prueba retryAfterTimeout confirma un único abono de 24 €. La prueba del cupón también pasó.",
+  question: "El banco tarda en responder. ¿Qué haces antes de repetir la devolución?",
+  answers: ["Enviar otra solicitud con una clave nueva.", "Consultar el movimiento y reutilizar la clave si falta el abono.", "Devolver los 60 € del pedido original."],
+  correct: 1, retry: "Revisa el riesgo de duplicar el pago",
+};
+
 // Instantánea inicial del caso. Mismos denominadores y pesos que src/continuity/index.py.
-export function continuity(project: number) {
+export function continuity(project: number, { notes, families, runs }: Scenario = shop) {
   const local = notes.filter(n => n.project === project);
   const counts = families.map((_, i) => runs.filter(r => r.project === project && r.failures.includes(i)).length);
   const recurring = counts.flatMap((n, i) => n >= 2 ? [i] : []);
@@ -70,14 +90,18 @@ export function continuity(project: number) {
   return { score, parts };
 }
 
-export const graph: Graph = {
-  nodes: [
-    ...notes.map((n, i) => ({ id: "note-" + i, type: "knowledge" as const, label: n.title, kind: n.kind, domain: n.domain })),
-    ...Array.from(new Set(notes.map(n => n.domain)), label => ({ id: label, label, type: "domain" as const })),
-    ...families.map((f, i) => ({ id: String(i), label: f.title, type: "defect" as const })),
-  ],
-  edges: notes.flatMap((n, i) => [
-    { source: "note-" + i, target: n.domain, relation: "pertenece" as const },
-    ...(n.family === undefined ? [] : [{ source: "note-" + i, target: String(n.family), relation: "documenta" as const }]),
-  ]),
-};
+export function buildGraph({ notes, families }: Scenario): Graph {
+  return {
+      nodes: [
+        ...notes.map((n, i) => ({ id: "note-" + i, type: "knowledge" as const, label: n.title, kind: n.kind, domain: n.domain })),
+        ...Array.from(new Set(notes.map(n => n.domain)), label => ({ id: label, label, type: "domain" as const })),
+        ...families.map((f, i) => ({ id: String(i), label: f.title, type: "defect" as const })),
+      ],
+      edges: notes.flatMap((n, i) => [
+        { source: "note-" + i, target: n.domain, relation: "pertenece" as const },
+        ...(n.family === undefined ? [] : [{ source: "note-" + i, target: String(n.family), relation: "documenta" as const }]),
+      ]),
+  };
+}
+
+export const graph = buildGraph(shop);
