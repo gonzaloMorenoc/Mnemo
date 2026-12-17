@@ -46,7 +46,12 @@ function watchWidth(update: () => void) {
   return () => match?.removeEventListener("change", update);
 }
 
-export function KnowledgeGraphView({ graph, onNodeClick }: { graph: Graph; onNodeClick?: (id: string) => void }) {
+export function KnowledgeGraphView({ graph, onNodeClick, onLineage, describeNote }: {
+  graph: Graph;
+  onLineage?: (id: string) => void;
+  onNodeClick?: (id: string) => void;
+  describeNote?: (id: string) => string;
+}) {
   const status = useRef<HTMLDivElement>(null);
   const [selected, setSelected] = useState<string | null>(null);
   const [term, setTerm] = useState("");
@@ -93,8 +98,11 @@ export function KnowledgeGraphView({ graph, onNodeClick }: { graph: Graph; onNod
       {focus ? <>
         <button type="button" className={styles.clear} onClick={() => choose(focus.id)}><X size={14} /> Quitar foco</button>
         <strong>{focus.label}</strong>
+        {focus.type === "knowledge" && describeNote && <span>{describeNote(focus.id)}</span>}
         <span>{count} {count === 1 ? "conexión" : "conexiones"}</span>
-        {focus.type === "defect" && <Link href={`/app/defects?family=${encodeURIComponent(focus.id)}`}>Ver linaje <ArrowUpRight size={14} /></Link>}
+        {focus.type === "defect" && (onLineage
+          ? <button className="font-bold text-primary" onClick={() => onLineage(focus.id)}>Ver linaje <ArrowUpRight size={14} /></button>
+          : <Link href={`/app/defects?family=${encodeURIComponent(focus.id)}`}>Ver linaje <ArrowUpRight size={14} /></Link>)}
       </> : term.trim() ? <span>{slice.total} {slice.total === 1 ? "coincidencia" : "coincidencias"}</span> :
         <span>Elige un elemento para seguir sus conexiones. {map && "La línea discontinua indica una etiqueta compartida."}</span>}
       {slice.pages > 1 && <div className={styles.pager}>

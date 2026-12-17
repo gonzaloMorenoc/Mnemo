@@ -1,6 +1,10 @@
-# Propuesta para una demo sin registro
+# Demo sin registro
 
-Pendiente de implementación. La primera visita debe permitir que un recruiter entienda en dos minutos qué aporta Mnemo y que un consultor de QA pueda explorar el mismo caso a su ritmo. Se puede partir del [guion actual](guion.md) y conservar los escenarios existentes para sus pruebas de extremo a extremo.
+Abre `/demo` o pulsa «Explorar demo» en la portada. El recorrido guiado cubre cinco vistas en unos dos minutos. También puedes compartir una vista concreta, como `/demo#ejecucion/W-217` o `/demo#relevo`.
+
+La tienda Bruma es ficticia. Los cambios viven en memoria y se pierden al recargar o pulsar «Reiniciar demo». La demo pública es independiente del [guion con sesión](guion.md). Las pruebas de extremo a extremo de ese guion conservan sus propios datos.
+
+El caso se define en `frontend/src/app/demo/story.ts`. Al cambiar las fichas, revisa las preguntas asociadas, los índices iniciales y las pruebas de `Demo.test.tsx`. La simulación conserva el veredicto histórico aunque el visitante cambie la clasificación de una familia.
 
 ## Un caso que se pueda investigar
 
@@ -23,7 +27,7 @@ El equipo de una tienda ficticia va a publicar una versión de su aplicación de
 - Comprobar que todos los enlaces funcionan en ambas direcciones y que las fechas, el número de fallos, el acta de ejemplo y el resultado del relevo coinciden con la historia.
 - Mantener separados los datos de esta experiencia y los que usa la demo con sesión. Usar solo nombres, informes y repositorios inventados.
 
-## Propuesta técnica para la primera versión
+## Criterios de aislamiento
 
 Servir un conjunto de datos sintéticos versionado en una ruta pública independiente, con componentes compartidos con la aplicación. Mantener los cambios de cada visitante en memoria, incluir un reinicio de un clic y descartar el estado al salir. Evitar cuentas compartidas, credenciales en el navegador y conexiones a organizaciones reales.
 

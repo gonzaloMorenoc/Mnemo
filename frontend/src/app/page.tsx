@@ -18,9 +18,12 @@ export default function HomePage() {
       <div className="mx-auto max-w-[1320px] px-5 sm:px-10 lg:px-16">
         <header className="flex items-center justify-between border-b border-[#d9dfe9] py-5">
           <Brand />
+          <div className="flex items-center gap-4">
+          <Link href="/signup" className="hidden text-sm font-bold text-primary sm:inline">Crear cuenta</Link>
           <Link href="/login" className="inline-flex items-center gap-2 rounded-lg border border-[#b8c2d7] px-4 py-2 text-sm font-bold hover:bg-white">
             Entrar <ArrowUpRight size={16} aria-hidden />
           </Link>
+          </div>
         </header>
         <main>
           <div className="grid items-center gap-10 py-12 md:py-16 lg:grid-cols-[1.1fr_1fr] lg:gap-14 lg:py-[6vw]">
@@ -33,13 +36,14 @@ export default function HomePage() {
                 Mnemo conecta las pruebas, los fallos y las decisiones de tu equipo para que quien llegue sepa qué probar, qué salió mal y por qué.
               </p>
               <div className="mt-8 flex flex-wrap items-center gap-x-7 gap-y-4">
-                <Link href="/signup" className="inline-flex items-center gap-4 rounded-lg bg-primary px-5 py-3.5 text-sm font-bold text-white hover:bg-primary-hover">
-                  Crear cuenta <ArrowRight size={17} aria-hidden />
+                <Link href="/demo" className="inline-flex items-center gap-4 rounded-lg bg-primary px-5 py-3.5 text-sm font-bold text-white hover:bg-primary-hover">
+                  Explorar demo <ArrowRight size={17} aria-hidden />
                 </Link>
                 <Link href="/verify" className="inline-flex items-center gap-2 py-2 text-sm font-bold text-primary underline-offset-4 hover:underline">
                   Verificar un acta <ArrowUpRight size={15} aria-hidden />
                 </Link>
               </div>
+              <p className="mt-3 text-xs text-slate-600">Sin registro · 2 min · Datos ficticios</p>
             </section>
             <ContinuityFigure />
           </div>

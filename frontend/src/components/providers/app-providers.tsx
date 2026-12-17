@@ -2,6 +2,7 @@
 
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { useState, type PropsWithChildren } from "react";
+import { usePathname } from "next/navigation";
 import { MotionConfig } from "framer-motion";
 import { Toaster } from "sonner";
 
@@ -9,6 +10,7 @@ import { AuthProvider } from "@/components/providers/auth-provider";
 import { queryRetryDelay, shouldRetryQuery } from "@/lib/api/retry";
 
 export function AppProviders({ children }: PropsWithChildren) {
+  const pathname = usePathname();
   const [queryClient] = useState(
     () => {
       const client = new QueryClient({
@@ -27,6 +29,9 @@ export function AppProviders({ children }: PropsWithChildren) {
       return client;
     },
   );
+
+  // El recorrido público funciona sin restaurar ni renovar sesiones de Supabase.
+  if (pathname === "/demo") return <>{children}</>;
 
   return (
     <QueryClientProvider client={queryClient}>
