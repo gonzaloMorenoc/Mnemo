@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { render, screen, cleanup } from "@testing-library/react";
+import { fireEvent, render, screen, cleanup } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("next/link", () => ({
@@ -35,6 +35,16 @@ describe("HomePage (landing)", () => {
   it("distingue el acceso a la demo del registro", () => {
     render(<HomePage />);
     expect(screen.getByRole("link", { name: "Explorar demo" })).toHaveAttribute("href", "/demo");
+  });
+
+  it("abre el sector elegido desde ambos accesos de la portada", () => {
+    render(<HomePage />);
+    for (const [sector, slug, execution] of [["Banca", "banca", "B-412"], ["Seguros", "seguros", "S-806"]]) {
+      fireEvent.click(screen.getByRole("button", { name: sector }));
+      expect(screen.getByText(execution)).toBeVisible();
+      expect(screen.getByRole("link", { name: "Explorar demo" })).toHaveAttribute("href", "/demo#" + slug);
+      expect(screen.getByRole("link", { name: /Investigar el caso/ })).toHaveAttribute("href", "/demo#" + slug);
+    }
   });
 
   it("invita a probar: CTA «Crear cuenta» hacia el registro", () => {

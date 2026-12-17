@@ -51,7 +51,7 @@ export const notes: Note[] = [
 ];
 
 export type Scenario = {
-  slug: string; sector: string; company: string; projects: string[];
+  slug: "comercio" | "banca" | "seguros"; sector: string; company: string; projects: string[];
   heading: [string, string]; intro: string; ticket: string; evidence: string;
   question: string; answers: string[]; correct: number; retry: string;
   families: typeof families; notes: Note[]; runs: Run[];
