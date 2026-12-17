@@ -9,7 +9,8 @@ from unittest.mock import MagicMock
 import src.api_v2 as api_v2
 
 
-def _with(monkeypatch, *, service, configured=True):
+def _with(monkeypatch, *, service, configured=True, allowed=True):
+    monkeypatch.setattr(api_v2, "external_llm_allowed", lambda org_id: allowed)
     monkeypatch.setattr(api_v2, "get_knowledge_proposal_service_optional", lambda: service)
     monkeypatch.setattr(api_v2, "llm_status", lambda: {"configured": configured})
 
@@ -26,6 +27,13 @@ def test_generates_with_the_capped_batch(monkeypatch):
 def test_skips_without_llm(monkeypatch):
     svc = MagicMock()
     _with(monkeypatch, service=svc, configured=False)
+    api_v2._propose_knowledge_after_ingest("u", "o")
+    svc.generate.assert_not_called()
+
+
+def test_skips_when_org_has_disabled_external_llm(monkeypatch):
+    svc = MagicMock()
+    _with(monkeypatch, service=svc, allowed=False)
     api_v2._propose_knowledge_after_ingest("u", "o")
     svc.generate.assert_not_called()
 

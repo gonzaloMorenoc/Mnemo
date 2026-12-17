@@ -75,11 +75,11 @@ class TestCreateItemValidation:
         """Only the ValueError on kind must not fire for valid kinds."""
         valid_kinds = {"regla_negocio", "flujo", "riesgo", "glosario", "leccion", "reto", "patron"}
         repo = QaKnowledgeRepository(db_url="dummy", embedder=FakeEmb())
-        for kind in valid_kinds:
-            # Will fail on _connect (dummy URL) but must not raise ValueError for kind
-            with pytest.raises(Exception) as exc_info:
-                repo.create_item(user_id="u", org_id="o", kind=kind, title="T")
-            assert "kind inválido" not in str(exc_info.value)
+        # _connect uses the shared pool regardless of db_url. Stop at the DB boundary.
+        with patch.object(repo, "_connect", side_effect=ConnectionError("db boundary")):
+            for kind in valid_kinds:
+                with pytest.raises(ConnectionError, match="db boundary"):
+                    repo.create_item(user_id="u", org_id="o", kind=kind, title="T")
 
 
 class TestCreateItemNonMember:

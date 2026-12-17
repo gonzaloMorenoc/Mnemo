@@ -1,4 +1,5 @@
 import psycopg
+import pytest
 from unittest.mock import MagicMock
 
 from fastapi import FastAPI
@@ -116,7 +117,14 @@ def test_inbox_requires_auth():
     assert _client(repo=MagicMock(), with_user=False).get("/v2/actions?org_id=o1").status_code == 401
 
 
-def test_set_github_integration():
+@pytest.fixture
+def self_hosted(monkeypatch):
+    # Estas pruebas ejercitan la cuenta de la instalación sin el flujo OAuth
+    # multi-tenant, que tiene casos propios con state y code.
+    monkeypatch.setattr(api_v2, "multi_tenant_enabled", lambda: False)
+
+
+def test_set_github_integration(self_hosted):
     integ = MagicMock()
     resp = _client(integrations=integ, gh_auth=_gh_auth("acme")).post(
         "/v2/integrations/github",
@@ -127,7 +135,7 @@ def test_set_github_integration():
         user_id="user-1", org_id="o1", installation_id="42", repo_full_name="acme/web")
 
 
-def test_set_github_integration_account_mismatch_403():
+def test_set_github_integration_account_mismatch_403(self_hosted):
     # N-C1: la instalación pertenece a otra cuenta (attacker) que el repo (acme).
     integ = MagicMock()
     resp = _client(integrations=integ, gh_auth=_gh_auth("attacker")).post(
@@ -137,7 +145,7 @@ def test_set_github_integration_account_mismatch_403():
     integ.upsert_github_config.assert_not_called()
 
 
-def test_set_github_integration_unverifiable_403():
+def test_set_github_integration_unverifiable_403(self_hosted):
     from src.ci.github_auth import GitHubAuthError
     integ = MagicMock()
     auth = MagicMock()
@@ -149,7 +157,7 @@ def test_set_github_integration_unverifiable_403():
     integ.upsert_github_config.assert_not_called()
 
 
-def test_set_github_integration_already_bound_409():
+def test_set_github_integration_already_bound_409(self_hosted):
     from src.jira.integrations_repository import InstallationAlreadyBound
     integ = MagicMock()
     integ.upsert_github_config.side_effect = InstallationAlreadyBound("ya vinculada")
@@ -200,7 +208,7 @@ def test_get_github_integration():
     assert resp.status_code == 200 and resp.json()["repo_full_name"] == "acme/web"
 
 
-def test_set_github_integration_non_member_403():
+def test_set_github_integration_non_member_403(self_hosted):
     integ = MagicMock()
     integ.upsert_github_config.side_effect = PermissionError("nope")
     resp = _client(integrations=integ, gh_auth=_gh_auth("acme")).post(

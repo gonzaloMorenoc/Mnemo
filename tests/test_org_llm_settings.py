@@ -78,7 +78,8 @@ def test_requiere_sesion():
     assert TestClient(app).get("/v2/orgs/o1/llm-settings").status_code == 401
 
 
-def test_sin_multitenant_503():
+def test_sin_multitenant_503(monkeypatch):
+    monkeypatch.setattr(llm_settings_api.config, "multi_tenant_enabled", lambda: False)
     app = FastAPI()
     app.include_router(api_v2.router)
     app.dependency_overrides[api_v2.get_current_user] = _user

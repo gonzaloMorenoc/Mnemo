@@ -274,6 +274,7 @@ def test_el_webhook_genera_propuestas_tras_responder(monkeypatch):
     propuestas = _proposal_service()
     monkeypatch.setattr(api_v2, "get_knowledge_proposal_service_optional",
                         lambda: propuestas)
+    monkeypatch.setattr(api_v2, "external_llm_allowed", lambda org_id: org_id == "org-1")
     monkeypatch.setattr(api_v2, "llm_status", lambda **kw: {"configured": True})
 
     resp = _post_webhook(client)
@@ -295,6 +296,7 @@ def test_un_run_deduplicado_no_genera_propuestas(monkeypatch):
     propuestas = _proposal_service()
     monkeypatch.setattr(api_v2, "get_knowledge_proposal_service_optional",
                         lambda: propuestas)
+    monkeypatch.setattr(api_v2, "external_llm_allowed", lambda org_id: org_id == "org-1")
     monkeypatch.setattr(api_v2, "llm_status", lambda **kw: {"configured": True})
 
     assert _post_webhook(client).status_code == 200
@@ -307,6 +309,7 @@ def test_sin_llm_configurado_no_se_llama_al_generador(monkeypatch):
     propuestas = _proposal_service()
     monkeypatch.setattr(api_v2, "get_knowledge_proposal_service_optional",
                         lambda: propuestas)
+    monkeypatch.setattr(api_v2, "external_llm_allowed", lambda org_id: org_id == "org-1")
     monkeypatch.setattr(api_v2, "llm_status", lambda **kw: {"configured": False})
 
     assert _post_webhook(client).status_code == 200
@@ -320,9 +323,11 @@ def test_si_el_generador_revienta_el_webhook_sigue_respondiendo(monkeypatch):
     propuestas.generate.side_effect = RuntimeError("el LLM se cayó a media tanda")
     monkeypatch.setattr(api_v2, "get_knowledge_proposal_service_optional",
                         lambda: propuestas)
+    monkeypatch.setattr(api_v2, "external_llm_allowed", lambda org_id: org_id == "org-1")
     monkeypatch.setattr(api_v2, "llm_status", lambda **kw: {"configured": True})
 
     assert _post_webhook(client).status_code == 200
+    propuestas.generate.assert_called_once()
 
 
 def test_si_el_servicio_no_esta_disponible_el_webhook_no_falla(monkeypatch):
