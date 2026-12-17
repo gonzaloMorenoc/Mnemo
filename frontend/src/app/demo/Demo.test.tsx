@@ -118,3 +118,18 @@ it("en móvil muestra el detalle al elegir una ejecución al final del historial
   expect(detail.scrollIntoView).toHaveBeenCalled();
   expect(screen.queryByText("Informe incompleto")).toBeNull();
 });
+
+it("distingue la decisión equivocada del ejemplo del equipo y permite repetir", async () => {
+  window.history.replaceState(null, "", "/demo#seguros/relevo");
+  render(<Demo />);
+  fireEvent.click(await screen.findByText(/350 €, descontando/));
+  fireEvent.click(screen.getByText("Consultar resultado"));
+  await screen.findByText("Qué cambió en el proyecto");
+  expect(screen.getByText("Revisa lo que ya se ha liquidado")).toBeVisible();
+  expect(screen.getByText(/350 €, descontando/)).toBeVisible();
+  expect(screen.queryByText("Relevo superado")).toBeNull();
+  expect(screen.getByText(/Tu respuesta no modifica/)).toBeVisible();
+  fireEvent.click(screen.getByText("Volver a practicar"));
+  expect(await screen.findByText(/Elige una acción/)).toBeVisible();
+  expect(fetch).not.toHaveBeenCalled();
+});

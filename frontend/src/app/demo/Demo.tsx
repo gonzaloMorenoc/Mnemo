@@ -9,11 +9,12 @@ import { KnowledgeGraphView } from "@/components/graph/knowledge-graph-view";
 import { VerdictBadge } from "@/components/ui/verdict-badge";
 import { CategoryBadge, CATEGORY_LABEL } from "@/components/ui/category-badge";
 import { continuity, type Scenario } from "./story";
+import { Impact } from "./Impact";
 import { scenarios } from "./scenarios";
 import s from "./demo.module.css";
 
-const sections = ["Project Brain", "Grafo", "Defect DNA", "Autopilot", "Relevo"];
-const paths = ["proyecto", "grafo", "defecto", "ejecucion", "relevo"];
+const sections = ["Project Brain", "Grafo", "Defect DNA", "Autopilot", "Relevo", "Impacto"];
+const paths = ["proyecto", "grafo", "defecto", "ejecucion", "relevo", "impacto"];
 const verdict = (r: Scenario["runs"][number]) => r.incomplete ? "sin_confirmar" : r.failures.length ? "no-apto" : "apto";
 
 function resolveLocation(hash: string, { families, runs, initialRun }: Scenario) {
@@ -62,25 +63,27 @@ function Visit({ hash, scenario, prefix, restart }: {
     `Consulta el motivo de la etiqueta y abre ${initialRun} para revisar la evidencia.`,
     `Compara ${initialRun} con ${correctedRun}. ¿Qué prueba permitió desbloquear la entrega?`,
     `Resuelve la incidencia como si hoy fuera tu primer día en el equipo.`,
+    "Contrasta tu decisión con la prueba de regresión y consulta el informe de ejemplo.",
   ];
-  const next = [`Explorar el grafo`, `Ver el defecto`, `Revisar ${initialRun}`, `Ensayar el relevo`, `Terminar visita`];
+  const next = [`Explorar el grafo`, `Ver el defecto`, `Revisar ${initialRun}`, `Ensayar el relevo`, "Ver impacto", `Terminar visita`];
   const main = useRef<HTMLElement>(null);
   const detail = useRef<HTMLElement>(null);
-  const previous = useRef(hash);
+  const previous = useRef<string | null>(null);
   const guideBar = useRef<HTMLDivElement>(null);
 
   useLayoutEffect(() => {
     if (previous.current === hash) return;
-    const before = resolveLocation(previous.current, scenario);
+    const before = previous.current;
     previous.current = hash;
-    if (before.section !== section) {
+    if (before === null && !prefix && !hash) return;
+    if (before === null || resolveLocation(before, scenario).section !== section) {
       main.current?.querySelector("h1")?.focus({ preventScroll: true });
       window.scrollTo(0, 0);
     } else if (!guideBar.current?.contains(document.activeElement) && window.matchMedia?.("(max-width: 760px)").matches) {
       detail.current?.focus({ preventScroll: true });
       detail.current?.scrollIntoView?.({ block: "start" });
     }
-  }, [hash, section, scenario]);
+  }, [hash, prefix, section, scenario]);
   const [guided, setGuided] = useState(false);
   const [project, setProject] = useState(0);
   const [labels, setLabels] = useState(families.map(f => f.category));
@@ -127,7 +130,7 @@ function Visit({ hash, scenario, prefix, restart }: {
           <span><b>Paso {section + 1} de {sections.length}</b> · {guide[section]}</span>
           <button onClick={() => setGuided(false)}>Salir de la guía</button>
           <button className={s.primary} onClick={() => {
-            if (section === 4) setGuided(false);
+            if (section === sections.length - 1) setGuided(false);
             if (compare) go(3, run?.id === initialRun ? correctedRun : initialRun);
             else go((section + 1) % sections.length);
           }}>{guideAction} <ArrowRight size={15}/></button>
@@ -255,10 +258,13 @@ function Visit({ hash, scenario, prefix, restart }: {
               <p>{notes[1].body}</p>
               <button onClick={() => go(2)}>Fuente · {families[0].title} ↗</button>
               <button onClick={() => setAnswer(undefined)}>Repetir</button>
+              <button className={s.primary} onClick={() => go(5)}>Consultar resultado <ArrowRight size={16}/></button>
             </>}
           </article>
         </div>
       </>}
+      {section === 5 && <Impact scenario={scenario} answer={answer}
+        onRun={id => go(3, id)} onRetry={() => { setAnswer(undefined); go(4); }} />}
     </main>
     <footer>{scenario.company} · {scenario.sector}. Las acciones se simulan en tu navegador. No se envían tickets ni se firman actas.</footer>
   </div>;

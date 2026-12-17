@@ -8,13 +8,30 @@ La publicación independiente de Vercel se actualiza por separado de la aplicaci
 
 ## Comercio
 
-Abre `/demo` o pulsa «Explorar demo» en la portada. El recorrido guiado cubre cinco vistas en unos dos minutos. También puedes compartir una vista concreta, como `/demo#ejecucion/W-217` o `/demo#relevo`.
+Abre `/demo` o pulsa «Explorar demo» en la portada. El recorrido guiado cubre seis vistas en unos dos minutos. También puedes compartir una vista concreta, como `/demo#ejecucion/W-217` o `/demo#relevo`.
 
 La tienda Bruma es ficticia. Los cambios viven en memoria y se pierden al recargar o pulsar «Reiniciar demo». La demo pública es independiente del [guion con sesión](guion.md). Las pruebas de extremo a extremo de ese guion conservan sus propios datos.
 
 El caso de comercio se define en `frontend/src/app/demo/story.ts`. Los de banca y seguros se encuentran en `scenarios.ts`. Al cambiar las fichas, revisa las preguntas asociadas, los índices iniciales y las pruebas de `Demo.test.tsx`. La simulación conserva el veredicto histórico aunque el visitante cambie la clasificación de una familia. Cada ticket de prueba pertenece solo a la ejecución donde se creó. La corrección de W-218 acredita el resultado de la web. En móvil la última ejecución, M-094, sigue incompleta.
 
-Los enlaces directos aceptan `#proyecto`, `#grafo`, `#defecto`, `#ejecucion` y `#relevo`. Para abrir un caso concreto se puede añadir un identificador de familia, como `#defecto/1`, o de ejecución, como `#ejecucion/M-094`. Una referencia desconocida muestra un aviso y permite volver al proyecto conservando los cambios de la visita.
+Los enlaces directos aceptan `#proyecto`, `#grafo`, `#defecto`, `#ejecucion`, `#relevo` y `#impacto`. Para abrir un caso concreto se puede añadir un identificador de familia, como `#defecto/1`, o de ejecución, como `#ejecucion/M-094`. Una referencia desconocida muestra un aviso y permite volver al proyecto conservando los cambios de la visita.
+
+## Cierre e informe de ejemplo
+
+Tras responder, pulsa **Consultar resultado**. Impacto reúne la decisión local, la evidencia de la web y la ejecución móvil sin confirmar. Un enlace como `/demo#banca/impacto` abre el resumen sin compartir la respuesta. Si la visita acaba de empezar aparece «Decisión pendiente». La historia del equipo es ficticia y se mantiene separada de las acciones del visitante. El informe HTML se genera en el navegador, sin sesión, datos de clientes ni enlaces a paneles privados.
+
+## Comparar las dos versiones
+
+Frontend CI compila la aplicación y la exportación independiente desde el mismo commit. Playwright compara los textos, los identificadores, la revisión de Git y los HTML descargados en cada sector. Para repetirlo en local desde la raíz, usa estos comandos.
+
+```bash
+(cd frontend && MNEMO_DEMO_COMMIT="$(git rev-parse HEAD)" npm run build)
+bash scripts/build-public-demo.sh
+# Sustituye la ruta por el directorio público impreso al final.
+(cd frontend && DEMO_STATIC_DIR=/ruta/al/out npm run e2e:public)
+```
+
+En cada publicación, comprueba la etiqueta HTML `mnemo-demo-commit` de `https://mnemo-beta-one.vercel.app/demo` y de `https://mnemo-qa-demo.vercel.app/`. La aplicación toma la revisión de Vercel o GitHub y la exportación toma el HEAD de Git. Publica desde una copia limpia. Los despliegues son independientes, por lo que verificar dos compilaciones locales no acredita que estén publicadas. Una versión que indica `local` o carece de etiqueta queda sin verificar.
 
 ## Un caso que se pueda investigar
 

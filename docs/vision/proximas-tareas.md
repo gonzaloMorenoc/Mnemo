@@ -8,6 +8,8 @@ El orden es una recomendación. Las estimaciones son días de trabajo de una per
 
 ## 1. Estabilizar la experiencia pública
 
+**M03 y M04** · Comparación de las dos compilaciones e informe de ejemplo implementados en local. Pendiente comprobar la ejecución en GitHub Actions y la revisión que sirve cada dominio al publicar. [Guía de verificación](../demo/acceso-publico.md#comparar-las-dos-versiones).
+
 **Seguimiento del 17 de diciembre** · M01 sigue pendiente de revisión externa en la PR #158. M02 está implementada en la rama `codex/plan-pruebas-publicas` con 17 pruebas de Chromium superadas en local. Falta confirmar la [ejecución automática](../../.github/workflows/frontend-ci.yml) en GitHub Actions. [Cómo repetir las pruebas](../demo/acceso-publico.md#pruebas-para-abrirla-al-público).
 
 | ID | Tarea | Criterio de aceptación | Esfuerzo |

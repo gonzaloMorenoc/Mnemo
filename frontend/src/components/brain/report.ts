@@ -3,7 +3,7 @@ import type { ExecutiveReport } from "@/lib/api/brain";
 const escapeHtml = (s: string) => s.replaceAll("&", "&amp;").replaceAll("<", "&lt;")
   .replaceAll(">", "&gt;").replaceAll('"', "&quot;").replaceAll("'", "&#39;");
 
-export function reportHtml(r: ExecutiveReport, origin: string) {
+export function reportHtml(r: ExecutiveReport, origin: string, simulated = false) {
   const panel = new URL("/app/brain", origin);
   if (!["https:", "http:"].includes(panel.protocol)) throw new Error("Origen no válido");
   panel.searchParams.set("informe", r.project_id);
@@ -46,6 +46,7 @@ th:first-child{text-align:left}tbody th{font-weight:400}a{color:#193eae}footer{m
 </style></head><body>
 <header><b>Mnemo</b><span>${date} UTC</span></header>
 <main><h1>Informe de relevo de QA</h1>
+${simulated ? "<b>Simulación · Datos ficticios del equipo. No evalúa a la persona que visita la demo.</b>" : ""}
 <p>Proyecto <b>${escapeHtml(r.project)}</b> · Historial disponible hasta la fecha de emisión</p>
 <section><div>Resolución sin ayuda<strong>${recovered}</strong>${r.compared ? `${r.recovered} de ${r.compared} tareas comparables` : "Sin repeticiones comparables"}</div>
 <div>Cobertura del seguimiento<strong>${r.compared} de ${r.total}</strong>Bloqueos originales con repetición comparable</div></section>
@@ -62,6 +63,18 @@ ${r.outdated ? `<p>Comparaciones cuya solución cambió o dejó de estar disponi
 <p><b>Bloqueos abiertos en el proyecto · ${r.open_blockers}</b><br>Incluye los reabiertos y los surgidos al repetir. Este recuento puede coincidir con tareas ya contabilizadas.</p>
 <h2>Próximo paso</h2><p>${action}</p></article></main>
 <footer><span>Resumen informativo sin firma. No sustituye al acta de traspaso.</span>
-<a href="${escapeHtml(panel.href)}" rel="noreferrer">Consultar evidencias en Mnemo (requiere acceso)</a></footer>
+${simulated ? "<span>Mnemo · Demo pública</span>" : `<a href="${escapeHtml(panel.href)}" rel="noreferrer">Consultar evidencias en Mnemo (requiere acceso)</a>`}</footer>
 </body></html>`;
+}
+
+export function downloadReport(html: string, filename: string) {
+  const url = URL.createObjectURL(new Blob([html], { type: "text/html;charset=utf-8" }));
+  try {
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = filename;
+    link.click();
+  } finally {
+    window.setTimeout(() => URL.revokeObjectURL(url), 30000);
+  }
 }

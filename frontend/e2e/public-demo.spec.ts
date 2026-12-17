@@ -1,6 +1,7 @@
+import { readFile } from "node:fs/promises";
 import { expect, test, type Page } from "@playwright/test";
 
-async function guardDemo(page: Page, baseURL: string | undefined) {
+async function guardDemo(page: Page, baseURL: string | undefined, path = "/demo") {
   const origin = new URL(baseURL!).origin;
   const unexpected: string[] = [];
   await page.route("**/*", route => {
@@ -8,7 +9,7 @@ async function guardDemo(page: Page, baseURL: string | undefined) {
     const url = new URL(request.url());
     const asset = url.pathname.startsWith("/_next/static/") ||
       ["image", "font", "stylesheet"].includes(request.resourceType());
-    const demo = request.isNavigationRequest() && url.pathname === "/demo";
+    const demo = request.isNavigationRequest() && url.pathname === path;
     if (url.origin === origin && request.method() === "GET" && (asset || demo)) {
       return route.continue();
     }
@@ -35,6 +36,10 @@ test("la visita sin registro funciona solo con recursos estáticos", async ({ pa
   await button(/Ensayar el relevo/).click();
   await button(/Consultar el movimiento/).click();
   await expect(page.getByText("Relevo superado")).toBeVisible();
+  await button(/Ver impacto/).click();
+  await expect(page.getByRole("heading", { name: "Qué cambió en el proyecto" })).toBeVisible();
+  await button(/Terminar visita/).click();
+  await expect(button(/Visita guiada/)).toBeVisible();
   await button(/Reiniciar demo/).click();
   await expect(button(/Visita guiada/)).toBeVisible();
   checkRequests();
@@ -78,6 +83,52 @@ for (const [sector, label, run, next, answer] of [
         await expect(page.getByText("Ver " + run, { exact: true })).toBeVisible();
       });
     }
+  }
+
+  if (process.env.E2E_LOCAL_DEMO === "1" && process.env.DEMO_STATIC_DIR) {
+    test(`mismo cierre e informe en aplicación y exportación · ${sector}`, async ({ page, baseURL }) => {
+      await page.setViewportSize({ width: 375, height: 667 });
+      const versions = [];
+      for (const [origin, path] of [[baseURL!, "/demo"], ["http://127.0.0.1:3218", "/"]]) {
+        const checkRequests = await guardDemo(page, origin, path);
+        await page.goto(origin + path + "#" + sector + "/relevo");
+        const commit = await page.locator('meta[name="mnemo-demo-commit"]').getAttribute("content");
+        expect(commit).toMatch(/^[a-f0-9]{40}$/);
+        if (process.env.GITHUB_SHA) expect(commit).toBe(process.env.GITHUB_SHA);
+        await expect(page.getByRole("link", { name: label, exact: true })).toHaveAttribute("aria-current", "true");
+        await page.getByText(answer, { exact: false }).press("Enter");
+        await page.getByRole("button", { name: "Consultar resultado" }).press("Enter");
+        const heading = page.getByRole("heading", { name: "Qué cambió en el proyecto" });
+        await expect(heading).toBeFocused();
+        await expect(page.getByText("Relevo superado")).toBeVisible();
+        await expect(page.getByText("Móvil sin confirmar", { exact: false })).toBeVisible();
+        const text = await page.getByRole("main").innerText();
+        const ready = page.waitForEvent("download");
+        await page.getByRole("button", { name: /Descargar informe/ }).press("Enter");
+        const file = await ready;
+        const html = await readFile(await file.path(), "utf8");
+        expect(file.suggestedFilename()).toBe("mnemo-ejemplo-" + sector + ".html");
+        expect(html).toContain("Simulación · Datos ficticios");
+        expect(html).not.toContain("/app/brain");
+        versions.push({ commit, text, html });
+        await page.getByText("Revisar " + run, { exact: false }).click();
+        await expect(page.getByText("Entrega bloqueada")).toBeVisible();
+        await page.goBack();
+        await page.getByText("Ver evidencia · " + next).click();
+        await expect(page.getByText("Regresión superada")).toBeVisible();
+        await page.goBack();
+        await page.reload();
+        await expect(page.getByText("Decisión pendiente")).toBeVisible();
+        await page.getByRole("link", { name: /^Probar / }).first().press("Enter");
+        await expect(page.getByText("Seguir la pista")).toBeVisible();
+        const title = page.getByRole("heading", { level: 1 });
+        await expect(title).toBeFocused();
+        await expect(title).toBeInViewport();
+        checkRequests();
+        await page.unroute("**/*");
+      }
+      expect(versions[1]).toEqual(versions[0]);
+    });
   }
 
   test(`acceso directo, relevo y cambio de sector en ${sector}`, async ({ page, baseURL }) => {
