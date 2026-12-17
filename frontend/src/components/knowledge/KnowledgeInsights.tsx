@@ -5,7 +5,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useAuth } from "@/components/providers/auth-provider";
 import { getKnowledgeInsights, getKnowledgeItem } from "@/lib/api/endpoints";
 import type { KnowledgeReference } from "@/lib/api/types";
-import { ItemCard } from "./KnowledgeBrowser";
+import { ItemCard, KnowledgeBody } from "./KnowledgeBrowser";
 
 const labels: Record<string, string> = {
   title: "título", challenge: "reto", approach: "enfoque", outcome: "resultado",
@@ -19,11 +19,14 @@ const states = {
 const card = "space-y-3 rounded-xl border border-zinc-200 bg-white p-4 text-sm break-words";
 const action = "text-sm font-medium text-blue-700 underline underline-offset-2";
 
-export function ReviewSource({ source, orgId, token }: { source: KnowledgeReference; orgId: string; token: string }) {
+export function ReviewSource({ source, orgId, token, readOnly = false }: {
+  source: KnowledgeReference; orgId: string; token: string; readOnly?: boolean;
+}) {
+  const { user } = useAuth();
   const [open, setOpen] = useState(false);
   const qc = useQueryClient();
   const query = useQuery({
-    queryKey: ["review-item", orgId, source.id, source.revision],
+    queryKey: ["review-item", orgId, source.id, source.revision, user?.id],
     queryFn: () => getKnowledgeItem(token, { org_id: orgId, id: source.id }),
     enabled: open,
   });
@@ -41,9 +44,10 @@ export function ReviewSource({ source, orgId, token }: { source: KnowledgeRefere
       <p className="text-xs text-zinc-500">{source.project || "Toda la organización"} · {source.source} · {source.domain || "Sin dominio"}</p>
       {open && (query.isError ? <p role="alert">No se pudo abrir la ficha.</p> :
         !query.data ? <p>Cargando ficha…</p> :
-        query.data.revision !== source.revision ?
+        query.data.revision !== source.revision || query.data.project !== source.project ?
           <button className={action} onClick={refresh}>La ficha cambió. Actualizar análisis</button> :
-          <ItemCard item={query.data} orgId={orgId} token={token} onDone={refresh} />)}
+          readOnly ? <KnowledgeBody item={query.data} /> :
+          <ItemCard showDetails item={query.data} orgId={orgId} token={token} onDone={refresh} />)}
     </div>
   );
 }

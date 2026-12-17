@@ -10,8 +10,8 @@ import { queryRetryDelay, shouldRetryQuery } from "@/lib/api/retry";
 
 export function AppProviders({ children }: PropsWithChildren) {
   const [queryClient] = useState(
-    () =>
-      new QueryClient({
+    () => {
+      const client = new QueryClient({
         defaultOptions: {
           queries: {
             staleTime: 20_000,
@@ -22,7 +22,10 @@ export function AppProviders({ children }: PropsWithChildren) {
             retryDelay: queryRetryDelay,
           },
         },
-      }),
+      });
+      client.setQueryDefaults(["drill-edits"], { gcTime: 30 * 60_000 });
+      return client;
+    },
   );
 
   return (

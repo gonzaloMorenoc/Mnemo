@@ -5,6 +5,7 @@ export function Card({ className, ...props }: React.ComponentProps<"div">) {
     <div
       className={cn(
         "rounded-2xl border border-zinc-200 bg-white/90 p-5 shadow-[0_1px_0_rgba(16,24,40,0.02),0_10px_24px_rgba(16,24,40,0.05)] backdrop-blur",
+        "in-[.mnemo-app]:rounded-xl in-[.mnemo-app]:bg-white in-[.mnemo-app]:shadow-none in-[.mnemo-app]:backdrop-blur-none",
         className,
       )}
       {...props}

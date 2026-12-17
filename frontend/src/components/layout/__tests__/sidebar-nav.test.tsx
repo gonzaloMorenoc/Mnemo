@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { render, screen, cleanup } from "@testing-library/react";
+import { render, screen, cleanup, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 // Mock next/navigation
@@ -9,11 +9,7 @@ vi.mock("next/navigation", () => ({
 
 // Mock next/link
 vi.mock("next/link", () => ({
-  default: ({ href, children, onClick, className }: { href: string; children: React.ReactNode; onClick?: () => void; className?: string }) => (
-    <a href={href} onClick={onClick} className={className}>
-      {children}
-    </a>
-  ),
+  default: (props: React.ComponentProps<"a">) => <a {...props} />,
 }));
 
 import { usePathname } from "next/navigation";
@@ -42,11 +38,7 @@ describe("SidebarNav — secciones y navegación", () => {
   it("muestra los 16 enlaces con labels ES (incluye Continuidad, Guía, Verificar acta, Integraciones, Organización, Ajustes)", () => {
     (usePathname as ReturnType<typeof vi.fn>).mockReturnValue("/app");
     render(<SidebarNav />);
-    const links = screen.getAllByRole("link");
-    // Nav items all have the rounded-xl class; the logo link does not
-    const navLinks = links.filter((l) => {
-      return l.className.includes("rounded-xl");
-    });
+    const navLinks = within(screen.getByRole("navigation", { name: "Principal" })).getAllByRole("link");
     expect(navLinks).toHaveLength(16);
     expect(screen.getByRole("link", { name: "Project Brain" })).toHaveAttribute("href", "/app/brain");
     expect(screen.getByRole("link", { name: /^Continuidad$/i })).toBeInTheDocument();
@@ -62,15 +54,15 @@ describe("SidebarNav — secciones y navegación", () => {
     render(<SidebarNav />);
     const integracionesLink = screen.getByRole("link", { name: /Integraciones/i });
     const dashboardLink = screen.getByRole("link", { name: /Dashboard/i });
-    expect(integracionesLink.className).toMatch(/bg-primary/);
-    expect(dashboardLink.className).not.toMatch(/bg-primary/);
+    expect(integracionesLink).toHaveAttribute("aria-current", "page");
+    expect(dashboardLink).not.toHaveAttribute("aria-current");
   });
 
   it("marca Dashboard como activo en /app y ningún otro item lo está", () => {
     (usePathname as ReturnType<typeof vi.fn>).mockReturnValue("/app");
     render(<SidebarNav />);
     const dashboardLink = screen.getByRole("link", { name: /Dashboard/i });
-    expect(dashboardLink.className).toMatch(/bg-primary/);
+    expect(dashboardLink).toHaveAttribute("aria-current", "page");
   });
 
   it("/app no activa Conocimiento ni Assurance (match exacto)", () => {
@@ -78,7 +70,7 @@ describe("SidebarNav — secciones y navegación", () => {
     render(<SidebarNav />);
     const conocimientoLink = screen.getByRole("link", { name: /^Conocimiento$/i });
     const assuranceLink = screen.getByRole("link", { name: /Assurance/i });
-    expect(conocimientoLink.className).not.toMatch(/bg-primary/);
-    expect(assuranceLink.className).not.toMatch(/bg-primary/);
+    expect(conocimientoLink).not.toHaveAttribute("aria-current");
+    expect(assuranceLink).not.toHaveAttribute("aria-current");
   });
 });

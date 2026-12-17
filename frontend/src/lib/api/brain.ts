@@ -34,7 +34,10 @@ export type Brain = {
   tests: Partial<Record<"pass" | "fail" | "flaky" | "skipped", number>>;
   recent: { name: string; status: "fail" | "flaky"; run_id: string; ran_at: string }[];
   gap_count: number;
-  gaps: { kind: string; title: string; action: string; refs: KnowledgeReference[]; run_id: string | null }[];
+  task_signature: string;
+  reviewer_available: boolean;
+  pending_count: number;
+  gaps: { kind: string; title: string; examples: string[]; affected: number; action: string; refs: KnowledgeReference[]; run_id: string | null }[];
   sources: KnowledgeReference[];
   tasks: Task[];
   drills: Drill[];
@@ -43,7 +46,7 @@ export type Brain = {
 };
 type Existing = { drill_id: string; version: number };
 export type Command =
-  | { action: "start" }
+  | { action: "start"; task_signature: string }
   | (Existing & { action: "save" | "submit"; answers: (Answer | null)[] })
   | (Existing & { action: "return" | "validate"; feedback: string })
   | (Existing & { action: "discard" | "withdraw" })

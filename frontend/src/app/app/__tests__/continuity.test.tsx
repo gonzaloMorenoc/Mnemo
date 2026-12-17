@@ -18,17 +18,20 @@ vi.mock("next/link", () => ({
 }));
 
 vi.mock("@/lib/api/endpoints", () => ({
+  listProjects: vi.fn(),
   listContinuityProjects: vi.fn(),
   getContinuity: vi.fn(),
   emitHandover: vi.fn(),
   getLatestHandover: vi.fn(),
 }));
 
+import { ProjectProvider } from "@/components/providers/project-provider";
 import { useActiveOrg } from "@/components/providers/org-provider";
 import {
   emitHandover,
   getContinuity,
   getLatestHandover,
+  listProjects,
   listContinuityProjects,
 } from "@/lib/api/endpoints";
 import ContinuityPage from "@/app/app/continuity/page";
@@ -45,7 +48,7 @@ const INDICE_50 = {
 };
 
 function setup(role: string, indice: unknown = INDICE_50,
-               projects: string[] = ["checkout-suite"]) {
+               projects: string[] = ["checkout-suite"], withSelector = false) {
   (useActiveOrg as ReturnType<typeof vi.fn>).mockReturnValue({
     orgs: [{ id: "o1", name: "Org", role }],
     activeOrgId: "o1",
@@ -59,13 +62,15 @@ function setup(role: string, indice: unknown = INDICE_50,
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
     <QueryClientProvider client={qc}>
-      <ContinuityPage />
+      {withSelector ? <ProjectProvider><ContinuityPage /></ProjectProvider> : <ContinuityPage />}
     </QueryClientProvider>,
   );
 }
 
 afterEach(() => {
   cleanup();
+  window.history.replaceState({}, "", "/app/continuity");
+  window.localStorage.clear();
   vi.clearAllMocks();
 });
 
@@ -164,6 +169,26 @@ describe("Continuidad", () => {
     // El detalle abre en el proyecto del enlace, no en el primero alfabético.
     expect(await screen.findByText("Índice de continuidad · checkout-suite")).toBeInTheDocument();
     window.history.replaceState({}, "", "/app/continuity");
+  });
+
+  it("respeta el enlace del panel y sincroniza la cabecera con la fila elegida", async () => {
+    window.localStorage.setItem("mnemo.activeProject.o1", "api");
+    window.history.replaceState({}, "", "/app/continuity?project=web");
+    (listProjects as ReturnType<typeof vi.fn>).mockResolvedValue([{ key: "api" }, { key: "web" }]);
+    setup("owner", INDICE_50, ["api", "web"], true);
+    expect(await screen.findByText("Índice de continuidad · web")).toBeInTheDocument();
+    expect(window.localStorage.getItem("mnemo.activeProject.o1")).toBe("web");
+    fireEvent.click(screen.getByRole("button", { name: /api/ }));
+    expect(await screen.findByText("Índice de continuidad · api")).toBeInTheDocument();
+    expect(window.localStorage.getItem("mnemo.activeProject.o1")).toBe("api");
+    expect(window.location.search).toBe("?project=api");
+  });
+
+  it("explica por qué falta el índice si el proyecto del enlace está fuera del mapa", async () => {
+    window.history.replaceState({}, "", "/app/continuity?project=sin-actividad");
+    setup("owner");
+    expect(await screen.findByText(/aún no tiene datos de continuidad/)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /emitir acta de traspaso/i })).toBeDisabled();
   });
 
   it("si falla el índice, lo dice y ofrece reintentar (no un esqueleto eterno)", async () => {

@@ -40,6 +40,15 @@ afterEach(() => {
 });
 
 describe("KnowledgeBrowser (hojeo + curación)", () => {
+  it("distingue un fallo de carga de una memoria vacía y permite reintentar", async () => {
+    vi.mocked(endpoints.listKnowledge).mockRejectedValueOnce(new Error("offline")).mockResolvedValueOnce([ITEM]);
+    renderBrowser();
+    expect(await screen.findByRole("alert")).toHaveTextContent("No se pudieron cargar las fichas");
+    expect(screen.queryByText(/memoria está vacía/)).toBeNull();
+    fireEvent.click(screen.getByText("Reintentar"));
+    expect(await screen.findByText(ITEM.title)).toBeInTheDocument();
+  });
+
   it("lista los items con su tipo y dominio", async () => {
     vi.mocked(endpoints.listKnowledge).mockResolvedValue([ITEM]);
     renderBrowser();

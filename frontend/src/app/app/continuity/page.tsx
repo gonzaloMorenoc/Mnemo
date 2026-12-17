@@ -2,7 +2,7 @@
 
 import { useActiveProject } from "@/components/providers/project-provider";
 
-import { useLayoutEffect, useMemo, useState } from "react";
+import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import Link from "next/link";
 import { toast } from "sonner";
@@ -40,7 +40,7 @@ function PageHeader() {
     <div>
       <h1 className="text-2xl font-semibold tracking-tight text-zinc-900">Continuidad</h1>
       <p className="text-sm text-zinc-500">
-        Si el QA senior se va mañana, ¿cuánto del proyecto queda en Mnemo?
+        Comprueba qué está documentado y prepara el traspaso a otra persona.
       </p>
     </div>
   );
@@ -48,17 +48,38 @@ function PageHeader() {
 
 export default function ContinuityPage() {
   const { activeOrgId } = useActiveOrg();
-  const { activeProject } = useActiveProject();
+  const { activeProject, projects, loading, setActiveProject } = useActiveProject();
+  const previous = useRef<{ org: string; project: string } | null>(null);
+
+  // Un enlace del panel debe abrir la fila pulsada aunque la cabecera recordase
+  // otro proyecto. Tras abrirlo, manda la elección explícita del usuario.
+  useLayoutEffect(() => {
+    if (!activeOrgId || loading) return;
+    const url = new URL(window.location.href);
+    const requested = url.searchParams.get("project");
+    const last = previous.current;
+    previous.current = { org: activeOrgId, project: activeProject };
+    if (!last) {
+      if (requested && requested !== activeProject && projects.some(p => p.key === requested)) {
+        setActiveProject(requested);
+      }
+    } else if (requested && (last.org !== activeOrgId || last.project !== activeProject)) {
+      if (activeProject) url.searchParams.set("project", activeProject);
+      else url.searchParams.delete("project");
+      window.history.replaceState(null, "", url);
+    }
+  }, [activeOrgId, activeProject, loading, projects, setActiveProject]);
+
+  if (loading) return <Skeleton className="h-52" />;
   return <ScopedContinuity key={JSON.stringify([activeOrgId, activeProject])} />;
 }
 
 function ScopedContinuity() {
   const { accessToken } = useAuth();
   const { orgs, activeOrgId, isLoading } = useActiveOrg();
-  const { activeProject: selected } = useActiveProject();
+  const { activeProject: selected, projects: selectable, setActiveProject } = useActiveProject();
   const [project, setProject] = useState(selected);
-  // El selector activo tiene prioridad sobre enlaces de otra sesión. window.location para
-  // no forzar Suspense (mismo patrón que /app/knowledge?tab=).
+  // Compatibilidad con proyectos históricos que solo aparecen en continuidad.
   useLayoutEffect(() => {
     const p = new URLSearchParams(window.location.search).get("project");
     // eslint-disable-next-line react-hooks/set-state-in-effect
@@ -131,6 +152,7 @@ function ScopedContinuity() {
   // El proyecto elegido viaja en la URL: sobrevive a una recarga y se puede compartir.
   function elegirProyecto(p: string) {
     setProject(p);
+    if (selectable.some(item => item.key === p)) setActiveProject(p);
     setEnlaceManual(null);
     window.history.replaceState(null, "", `?project=${encodeURIComponent(p)}`);
   }
@@ -191,9 +213,9 @@ function ScopedContinuity() {
         </Card>
       ) : (
         <>
-          <Card className="max-w-3xl">
+          <Card className="max-w-4xl [overflow-wrap:anywhere]">
             <CardHeader>
-              <CardTitle className="text-base">Riesgo de rotación por proyecto</CardTitle>
+              <CardTitle className="font-[family-name:var(--font-editorial)] text-2xl font-semibold leading-tight tracking-tight">Riesgo de rotación por proyecto</CardTitle>
               <p className="text-sm text-zinc-500">
                 Del proyecto más expuesto al más cubierto. Pulsa uno para ver qué le falta.
               </p>
@@ -210,9 +232,9 @@ function ScopedContinuity() {
             </CardContent>
           </Card>
 
-          <Card className="max-w-3xl">
+          <Card className="max-w-4xl [overflow-wrap:anywhere]">
             <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-2 space-y-0">
-              <CardTitle className="text-base">
+              <CardTitle className="font-[family-name:var(--font-editorial)] text-2xl font-semibold leading-tight tracking-tight">
                 Índice de continuidad{activeProject ? ` · ${activeProject}` : ""}
               </CardTitle>
               {idx && (
@@ -222,7 +244,9 @@ function ScopedContinuity() {
               )}
             </CardHeader>
             <CardContent className="space-y-5">
-              {indexQuery.isError ? (
+              {!activeProject && projectsQuery.isSuccess ? (
+                <p role="status" className="text-sm text-zinc-600">El proyecto seleccionado aún no tiene datos de continuidad. Elige otro en el mapa o añade una ficha al proyecto.</p>
+              ) : indexQuery.isError ? (
                 <div className="space-y-2">
                   <p role="alert" className="text-sm text-red-700">No se pudo calcular el índice de este proyecto.</p>
                   <Button size="sm" variant="outline" onClick={() => indexQuery.refetch()}>
@@ -233,13 +257,13 @@ function ScopedContinuity() {
                 <>
                   <div className="space-y-1">
                     {idx.score === null ? (
-                      <p className="text-sm text-zinc-500">Sin datos suficientes.</p>
+                      <p className="text-sm text-zinc-500">Sin datos suficientes. Para calcular el índice hacen falta dos dimensiones medibles.</p>
                     ) : (
                       <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
                         <span className={`text-5xl font-semibold tracking-tight tabular-nums ${continuityBand(idx.score).text}`}>
                           {idx.score}
                         </span>
-                        <span className="text-sm text-zinc-500">/ 100 · cuánto de este proyecto sabe Mnemo</span>
+                        <span className="text-sm text-zinc-500">/ 100 · documentación del proyecto</span>
                         {deltaDesdeActa(idx.score, acta?.score ?? null) && (
                           <span className="rounded-full bg-zinc-100 px-2 py-0.5 text-xs font-medium text-zinc-700">
                             {deltaDesdeActa(idx.score, acta?.score ?? null)}
@@ -247,7 +271,7 @@ function ScopedContinuity() {
                         )}
                       </div>
                     )}
-                    <p className="text-sm font-medium text-zinc-800">{continuityBand(idx.score).headline}</p>
+                    {idx.score !== null && <p className="text-sm font-medium text-zinc-800">{continuityBand(idx.score).headline}</p>}
                   </div>
                   <div className="space-y-3">
                     {idx.dimensions.map((d) => {
@@ -292,15 +316,14 @@ function ScopedContinuity() {
         </>
       )}
 
-      <Card className="max-w-3xl">
+      <Card className="max-w-4xl [overflow-wrap:anywhere]">
         <CardHeader>
-          <CardTitle className="text-base">Acta de traspaso</CardTitle>
+          <CardTitle className="font-[family-name:var(--font-editorial)] text-2xl font-semibold leading-tight tracking-tight">Acta de traspaso</CardTitle>
         </CardHeader>
         <CardContent className="space-y-3">
           <p className="text-sm text-zinc-600">
-            Al rotar a un consultor, el acta firma el estado del conocimiento del proyecto:
-            el índice, su desglose y el inventario. Verificable por cualquiera con el
-            enlace, sin cuenta.
+            El acta recoge el índice, su desglose y el inventario del proyecto. Cualquier persona
+            con el enlace puede comprobar la firma sin crear una cuenta.
           </p>
           {acta && (
             <div className="rounded-xl border border-zinc-200 bg-zinc-50 p-3 text-sm">

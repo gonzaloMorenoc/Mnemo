@@ -11,6 +11,9 @@ import type { Project } from "@/lib/api/types";
 interface ProjectContextValue {
   /** Proyectos activos (no archivados) de la organización activa. */
   projects: Project[];
+  loading: boolean;
+  failed: boolean;
+  retry: () => void;
   /** Clave del proyecto activo; "" = todos los proyectos. */
   activeProject: string;
   setActiveProject: (key: string) => void;
@@ -33,13 +36,13 @@ function readStored(orgId: string): string {
  * onboarding: lo del proyecto + lo de toda la organización. "" = sin filtro.
  */
 export function ProjectProvider({ children }: PropsWithChildren) {
-  const { accessToken } = useAuth();
+  const { accessToken, user } = useAuth();
   const { activeOrgId } = useActiveOrg();
   // Elección explícita por org en esta sesión (sobrevive a cambiar de org y volver).
   const [explicit, setExplicit] = useState<Record<string, string>>({});
 
   const query = useQuery({
-    queryKey: ["projects", activeOrgId, "active"],
+    queryKey: ["projects", activeOrgId, "active", user?.id],
     queryFn: () => listProjects(accessToken!, activeOrgId, false),
     enabled: Boolean(accessToken && activeOrgId),
     staleTime: 60_000,
@@ -63,7 +66,8 @@ export function ProjectProvider({ children }: PropsWithChildren) {
   }
 
   return (
-    <ProjectContext.Provider value={{ projects, activeProject, setActiveProject }}>
+    <ProjectContext.Provider value={{ projects, activeProject, setActiveProject,
+      loading: query.isLoading, failed: query.isError, retry: () => void query.refetch() }}>
       {children}
     </ProjectContext.Provider>
   );
@@ -72,6 +76,9 @@ export function ProjectProvider({ children }: PropsWithChildren) {
 // Fuera del shell (o en tests de una página suelta): sin proyectos ni filtro.
 const NO_PROJECT: ProjectContextValue = {
   projects: [],
+  loading: false,
+  failed: false,
+  retry: () => {},
   activeProject: "",
   setActiveProject: () => {},
 };

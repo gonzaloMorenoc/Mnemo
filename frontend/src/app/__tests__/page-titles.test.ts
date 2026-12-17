@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 
 // El layout raíz carga fuentes de Google en build; aquí basta con su metadata.
 vi.mock("next/font/google", () => ({
+  Newsreader: () => ({ variable: "" }),
   Manrope: () => ({ variable: "" }),
   JetBrains_Mono: () => ({ variable: "" }),
 }));
@@ -14,6 +15,7 @@ const SECTIONS: ReadonlyArray<readonly [string, () => Promise<{ metadata: { titl
   ["Crear cuenta", () => import("@/app/signup/layout")],
   ["Verificar un acta", () => import("@/app/verify/layout")],
   ["Panel de control", () => import("@/app/app/layout")],
+  ["Project Brain", () => import("@/app/app/brain/layout")],
   ["Continuidad", () => import("@/app/app/continuity/layout")],
   ["Conocimiento", () => import("@/app/app/knowledge/layout")],
   ["Plan de pruebas", () => import("@/app/app/test-plan/layout")],

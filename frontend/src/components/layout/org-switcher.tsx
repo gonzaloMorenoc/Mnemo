@@ -47,7 +47,7 @@ export function OrgSwitcher() {
       >
         <SelectValue />
       </SelectTrigger>
-      <SelectContent>
+      <SelectContent className="max-w-[min(26rem,calc(100vw-24px))] [&_[role=option]]:whitespace-normal [&_[role=option]]:[overflow-wrap:anywhere]">
         {orgs.map((o) => (
           <SelectItem key={o.id} value={o.id}>{o.name}</SelectItem>
         ))}

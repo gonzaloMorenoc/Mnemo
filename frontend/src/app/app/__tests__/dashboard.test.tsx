@@ -95,7 +95,7 @@ describe("DashboardPage", () => {
     expect(screen.getByText(/primer run/i)).toBeInTheDocument();
     expect(screen.getByText(/con su porqué/i)).toBeInTheDocument();
     expect(screen.getByText(/oficio del proyecto/i)).toBeInTheDocument();
-    expect(screen.getByText(/índice de continuidad/i)).toBeInTheDocument();
+    expect(screen.getByText(/Mira el índice de continuidad/i)).toBeInTheDocument();
     expect(screen.getByText(/acta de traspaso/i)).toBeInTheDocument();
     expect(screen.queryByText(/Conecta GitHub/i)).toBeNull();
     expect(screen.queryByText(/Genera el test que falta/i)).toBeNull();
@@ -184,6 +184,7 @@ describe("DashboardPage", () => {
 
     await waitFor(() => {
       expect(screen.getAllByText(/No se pudo cargar/).length).toBeGreaterThan(0);
+      expect(screen.queryByText("Pon Mnemo en marcha")).toBeNull();
     });
   });
 

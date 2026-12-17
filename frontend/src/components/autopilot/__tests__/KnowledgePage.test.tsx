@@ -115,6 +115,9 @@ describe("KnowledgePage", () => {
     });
 
     expect(await screen.findByText("Los pagos deben usar idempotency keys.")).toBeInTheDocument();
+    expect(screen.getByText("Respuesta")).toBeInTheDocument();
+    fireEvent.change(questionInput, { target: { value: "Otra pregunta" } });
+    expect(screen.getByText("Pregunta enviada · ¿Cómo gestionar pagos?")).toBeInTheDocument();
     // Las citas se pintan por su título, no por su id.
     expect(screen.getByText("Regla #12: idempotency en pagos")).toBeInTheDocument();
     expect(screen.queryByText(/k12/)).not.toBeInTheDocument();
@@ -157,6 +160,20 @@ describe("KnowledgePage", () => {
 
     // Page is still rendered — form is still visible
     expect(screen.getByRole("button", { name: /preguntar/i })).toBeInTheDocument();
+  });
+
+  it("deja editar un ejemplo y evita duplicar una consulta pendiente al pulsar Intro", async () => {
+    (askKnowledge as ReturnType<typeof vi.fn>).mockReturnValueOnce(new Promise(() => {}));
+    renderWithClient(<KnowledgePage />);
+    const field = screen.getByLabelText("Pregunta a la memoria del equipo");
+    fireEvent.click(screen.getByRole("button", { name: /Qué fallos han vuelto/ }));
+    expect(field).toHaveFocus();
+    expect(field).toHaveValue("¿Qué fallos han vuelto a aparecer y cómo se resolvieron?");
+    expect(askKnowledge).not.toHaveBeenCalled();
+    fireEvent.keyDown(field, { key: "Enter" });
+    await screen.findByText("Consultando…");
+    fireEvent.keyDown(field, { key: "Enter" });
+    expect(askKnowledge).toHaveBeenCalledTimes(1);
   });
 
   // I2: while loading, should NOT show "Selecciona organización"

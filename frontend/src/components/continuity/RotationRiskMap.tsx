@@ -16,7 +16,7 @@ interface Fila {
 }
 
 const ROW_CLASS = cn(
-  "grid w-full grid-cols-[minmax(0,6.5rem)_1fr_2rem_auto] items-center gap-2 rounded-lg px-2 py-1.5 text-left transition sm:grid-cols-[minmax(0,11rem)_1fr_2.5rem_7rem] sm:gap-3",
+  "grid w-full grid-cols-[minmax(0,1fr)_2rem_auto] items-center gap-2 rounded-lg px-2 py-1.5 text-left transition sm:grid-cols-[minmax(0,11rem)_1fr_2.5rem_7rem] sm:gap-3",
   "hover:bg-zinc-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/60",
 );
 const FAILED_LABEL = "No se pudo cargar";
@@ -32,10 +32,10 @@ function RowContent({ project, score, failed }: Fila) {
   const band = continuityBand(score);
   return (
     <>
-      <span data-testid="proyecto" className="truncate text-sm font-medium text-zinc-900">
+      <span data-testid="proyecto" className="text-sm font-semibold text-zinc-900 [overflow-wrap:anywhere]">
         {project}
       </span>
-      <span className="h-2 rounded-full bg-zinc-100" aria-hidden="true">
+      <span className={cn("col-span-3 row-start-2 h-2 rounded-full sm:col-span-1 sm:row-auto", score === null ? "border-t border-dashed border-slate-300" : "bg-zinc-100")} aria-hidden="true">
         <span className={cn("block h-2 rounded-full", band.bar)} style={{ width: `${score ?? 0}%` }} />
       </span>
       <span className={cn("text-right text-sm font-semibold tabular-nums", band.text)}>{score ?? "—"}</span>
@@ -101,6 +101,8 @@ export function RotationRiskMap({
   if (projectsQuery.isError) {
     return <p role="alert" className="text-sm text-red-700">No se pudo calcular el riesgo por proyecto.</p>;
   }
+
+  if (!projects.length) return <p className="text-sm text-zinc-500">Añade una ficha o importa una ejecución para ver el primer proyecto.</p>;
 
   const filas: Fila[] = projects
     .map((p, i) => ({ project: p, score: indices[i]?.data?.score ?? null, failed: Boolean(indices[i]?.isError) }))

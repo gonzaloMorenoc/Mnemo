@@ -1,7 +1,6 @@
 import Link from "next/link";
 
 import type { ExecutionManifest, RunListItem } from "@/lib/api/types";
-import { Card } from "@/components/ui/card";
 import { VerdictBadge } from "@/components/ui/verdict-badge";
 import { RiskMeter } from "@/components/dashboard/charts/RiskMeter";
 
@@ -17,8 +16,8 @@ export function LatestReleaseHero({
   // El riesgo no aplica en sin_confirmar (o si el run no trae score) → "—", no 0.
   const riskScore = run.verdict === "sin_confirmar" || run.risk_score == null ? null : run.risk_score;
   return (
-    <Card className="p-5">
-      <p className="text-xs font-medium uppercase tracking-wide text-zinc-500">Última release</p>
+    <section className="rounded-xl border border-[#d5e0fd] bg-[#e9efff] p-5">
+      <p className="font-mono text-[11px] font-semibold uppercase tracking-[.1em] text-primary">Última entrega</p>
       <div className="mt-2 flex flex-wrap items-center gap-3">
         <span className="text-base"><VerdictBadge verdict={run.verdict} /></span>
         {certified && (
@@ -27,8 +26,9 @@ export function LatestReleaseHero({
           </span>
         )}
       </div>
-      <p className="mt-2 text-lg font-semibold tracking-tight text-zinc-900">{run.project}</p>
-      <div className="mt-2">
+      <p className="mt-3 font-[family-name:var(--font-editorial)] text-3xl font-semibold tracking-tight text-zinc-900 [overflow-wrap:anywhere]">{run.project}</p>
+      <div className="mt-2 flex items-center gap-3 text-xs font-semibold">
+        Riesgo
         <RiskMeter score={riskScore} />
       </div>
       <p className="mt-2 text-xs text-zinc-500">
@@ -38,9 +38,9 @@ export function LatestReleaseHero({
         {run.commit_sha ? ` · commit ${run.commit_sha.slice(0, 8)}` : ""}
         {run.created_at ? ` · ${new Date(run.created_at).toLocaleString("es-ES")}` : ""}
       </p>
-      <Link href={`/app/autopilot?run=${encodeURIComponent(run.id)}`} className="mt-3 inline-block text-xs font-medium text-primary hover:underline">
+      <Link href={`/app/autopilot?run=${encodeURIComponent(run.id)}`} className="mt-3 inline-block text-sm font-semibold text-primary hover:underline">
         Ver run →
       </Link>
-    </Card>
+    </section>
   );
 }

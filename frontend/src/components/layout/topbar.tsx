@@ -1,6 +1,6 @@
 "use client";
 
-import { ChevronRight, Menu, UserRound } from "lucide-react";
+import { ChevronRight, Menu, LogOut } from "lucide-react";
 import { usePathname, useRouter } from "next/navigation";
 
 import { useAuth } from "@/components/providers/auth-provider";
@@ -23,12 +23,12 @@ export function Topbar({ onOpenMobileMenu }: TopbarProps) {
   const crumb = crumbForPath(pathname);
 
   return (
-    <header className="sticky top-0 z-20 flex h-16 items-center justify-between border-b border-zinc-200/80 bg-[color:var(--surface)]/90 px-4 backdrop-blur md:px-6">
-      <div className="flex min-w-0 items-center gap-1.5">
+    <header className="sticky top-0 z-20 flex h-16 items-center justify-between border-b gap-2 border-[#dfe3e9] bg-white px-2 sm:px-4 md:px-6">
+      <div className="flex min-w-0 items-center gap-1 sm:gap-2">
         <Button
           variant="ghost"
           size="icon"
-          className="md:hidden"
+          className="shrink-0 md:hidden"
           onClick={onOpenMobileMenu}
           aria-label="Abrir menú"
         >
@@ -39,7 +39,7 @@ export function Topbar({ onOpenMobileMenu }: TopbarProps) {
         {crumb && (
           <nav
             aria-label="Ruta de navegación"
-            className="hidden min-w-0 items-center gap-1.5 text-sm lg:flex"
+            className="hidden min-w-0 items-center gap-1.5 text-sm xl:flex"
           >
             <ChevronRight size={14} className="shrink-0 text-zinc-300" />
             {crumb.section && (
@@ -54,18 +54,23 @@ export function Topbar({ onOpenMobileMenu }: TopbarProps) {
       </div>
 
       <div className="flex shrink-0 items-center gap-2">
-        <span className="hidden items-center gap-1 rounded-full border border-zinc-200 bg-white px-2.5 py-1 text-xs text-zinc-600 sm:inline-flex">
-          <UserRound size={12} />
+        <span className="hidden items-center gap-2 text-xs font-medium text-slate-600 lg:inline-flex">
+          <span aria-hidden className="grid size-8 place-items-center rounded-full bg-[#e6ecff] text-sm font-bold text-[#2645bb]">
+            {user?.email?.charAt(0).toUpperCase()}
+          </span>
           {truncate(user?.email ?? "sesión sin email")}
         </span>
         <Button
-          variant="outline"
+          variant="ghost"
+          size="icon"
+          title="Cerrar sesión"
+          aria-label="Cerrar sesión"
           onClick={async () => {
             await signOut();
             router.replace("/login");
           }}
         >
-          Cerrar sesión
+          <LogOut size={17} />
         </Button>
       </div>
     </header>

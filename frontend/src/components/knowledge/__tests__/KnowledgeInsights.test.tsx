@@ -2,11 +2,11 @@
 import { render, screen, fireEvent, cleanup, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, expect, it, vi } from "vitest";
-import { KnowledgeInsights } from "../KnowledgeInsights";
-import { getKnowledgeInsights } from "@/lib/api/endpoints";
+import { KnowledgeInsights, ReviewSource } from "../KnowledgeInsights";
+import { getKnowledgeInsights, getKnowledgeItem } from "@/lib/api/endpoints";
 
 vi.mock("@/components/providers/auth-provider", () => ({ useAuth: () => ({ accessToken: "tok" }) }));
-vi.mock("@/lib/api/endpoints", () => ({ getKnowledgeInsights: vi.fn() }));
+vi.mock("@/lib/api/endpoints", () => ({ getKnowledgeInsights: vi.fn(), getKnowledgeItem: vi.fn() }));
 
 function show(project = "A") {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -14,6 +14,20 @@ function show(project = "A") {
 }
 
 afterEach(() => { cleanup(); vi.clearAllMocks(); });
+
+it.each([true, false])("muestra la evidencia de la ficha sin tener que editarla, solo lectura %s", async readOnly => {
+  const source = { id: "1", title: "Límite", project: "A", source: "manual", revision: 1, domain: "OTP" };
+  vi.mocked(getKnowledgeItem).mockResolvedValue({ ...source, kind: "regla_negocio", created_at: "2026-04-04",
+    tags: ["test:otp"], confidence: "confirmado", approach: "Probar 4 intentos", outcome: "Se bloquea" });
+  render(<QueryClientProvider client={new QueryClient()}>
+    <ReviewSource source={source} orgId="org" token="tok" readOnly={readOnly} />
+  </QueryClientProvider>);
+  fireEvent.click(screen.getByRole("button", { name: /Límite/ }));
+  expect(await screen.findByText("Se bloquea")).toBeInTheDocument();
+  expect(screen.getByText("Probar 4 intentos")).toBeInTheDocument();
+  expect(screen.getByText("test:otp")).toBeInTheDocument();
+  expect(!!screen.queryByRole("button", { name: "Editar" })).toBe(!readOnly);
+});
 
 it("requiere proyecto antes de consultar", () => {
   show("");

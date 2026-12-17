@@ -29,7 +29,7 @@ export function ProjectSwitcher() {
         <FolderKanban size={14} className="mr-1 shrink-0 text-zinc-500" aria-hidden />
         <SelectValue />
       </SelectTrigger>
-      <SelectContent>
+      <SelectContent className="max-w-[min(26rem,calc(100vw-24px))] [&_[role=option]]:whitespace-normal [&_[role=option]]:[overflow-wrap:anywhere]">
         <SelectItem value={ALL}>Todos los proyectos</SelectItem>
         {projects.map((p) => (
           <SelectItem key={p.id} value={p.key}>{p.name}</SelectItem>

@@ -39,7 +39,7 @@ export function SelectContent({
       <SelectPrimitive.Content
         position={position}
         className={cn(
-          "relative z-50 min-w-[8rem] overflow-hidden rounded-xl border border-zinc-200 bg-white shadow-md animate-in fade-in-0 zoom-in-95",
+          "relative z-50 max-h-[var(--radix-select-content-available-height)] min-w-[8rem] overflow-hidden rounded-xl border border-zinc-200 bg-white shadow-md animate-in fade-in-0 zoom-in-95",
           className,
         )}
         {...props}

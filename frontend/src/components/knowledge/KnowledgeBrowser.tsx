@@ -61,7 +61,7 @@ export function KnowledgeBrowser({ orgId, activeProject = "" }: { orgId: string;
 
   return (
     <Card className="max-w-2xl">
-      <CardHeader className="flex flex-row items-center justify-between space-y-0">
+      <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-3 space-y-0">
         <CardTitle className="flex items-center gap-2 text-base">
           Explorar la memoria
           {visible.length > 0 && <Badge>{visible.length}</Badge>}
@@ -104,7 +104,11 @@ export function KnowledgeBrowser({ orgId, activeProject = "" }: { orgId: string;
         </div>
       </CardHeader>
       <CardContent className="space-y-3">
-        {query.isLoading ? (
+        {query.isError ? (
+          <p role="alert" className="text-sm text-red-700">No se pudieron cargar las fichas.{" "}
+            <button type="button" className="font-semibold underline" onClick={() => query.refetch()}>Reintentar</button>
+          </p>
+        ) : query.isLoading ? (
           <p className="text-sm text-zinc-500">Cargando…</p>
         ) : visible.length === 0 ? (
           kind === "todos" && status === "todos" && !project ? (
@@ -125,13 +129,27 @@ export function KnowledgeBrowser({ orgId, activeProject = "" }: { orgId: string;
   );
 }
 
+export function KnowledgeBody({ item }: { item: KnowledgeItem }) {
+  const fields = [["Reto", item.challenge], ["Enfoque", item.approach], ["Resultado", item.outcome],
+    ["Etiquetas", item.tags?.join(" · ")]].filter(([, value]) => value?.trim());
+  if (!fields.length) return <p className="text-sm text-slate-600">Esta ficha solo contiene el título.</p>;
+  return <dl className="space-y-2 border-l-2 border-blue-200 pl-3 text-sm text-slate-700 [overflow-wrap:anywhere]">
+    {fields.map(([name, value]) => <div key={name}>
+      <dt className="text-xs font-bold text-slate-600">{name}</dt>
+      <dd className="whitespace-pre-wrap">{value}</dd>
+    </div>)}
+  </dl>;
+}
+
 export function ItemCard({
   item,
   orgId,
   token,
   onDone,
+  showDetails = false,
 }: {
   item: KnowledgeItem;
+  showDetails?: boolean;
   orgId: string;
   token: string;
   onDone: () => void;
@@ -178,7 +196,7 @@ export function ItemCard({
   const busy = update.isPending || del.isPending;
 
   return (
-    <div className={`space-y-2 rounded-xl border border-zinc-200 p-3 ${obsoleto ? "bg-zinc-50 opacity-70" : "bg-white"}`}>
+    <div className={`space-y-2 rounded-xl border border-zinc-200 p-3 [overflow-wrap:anywhere] ${obsoleto ? "bg-zinc-50 opacity-70" : "bg-white"}`}>
       <div className="flex flex-wrap items-center gap-2">
         <Badge>{kindLabel(item.kind)}</Badge>
         {item.project && (
@@ -203,10 +221,16 @@ export function ItemCard({
           </a>
         )}
       </div>
-      <p className="text-sm font-medium text-zinc-900">{item.title}</p>
-      {!editing && item.challenge && (
-        <p className="text-sm text-zinc-600 line-clamp-2">{item.challenge}</p>
-      )}
+      {!showDetails && <p className="text-sm font-medium text-zinc-900">{item.title}</p>}
+      {!editing && (showDetails ? <KnowledgeBody item={item} /> : <>
+        {item.challenge && <p className="line-clamp-2 text-sm text-zinc-600">{item.challenge}</p>}
+        {(item.challenge || item.approach || item.outcome || item.tags?.length > 0) && (
+          <details>
+            <summary className="mb-2 text-sm font-semibold text-primary">Ver ficha completa</summary>
+            <KnowledgeBody item={item} />
+          </details>
+        )}
+      </>)}
 
       {item.revision && (
         <button type="button" className="text-xs font-medium text-blue-700 underline"
@@ -263,7 +287,7 @@ export function ItemCard({
         </div>
       )}
 
-      <div className="flex justify-end gap-2">
+      <div className="flex flex-wrap justify-end gap-2">
         {editing ? (
           <>
             <Button size="sm" variant="ghost" disabled={busy} onClick={() => setEditing(false)}>

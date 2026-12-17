@@ -22,6 +22,7 @@ const data = {
 };
 
 function setup(payload: object, status = 200) {
+  vi.stubGlobal("scrollTo", vi.fn());
   const fetcher = vi.fn(async () => new Response(JSON.stringify(payload), { status }));
   vi.stubGlobal("fetch", fetcher);
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -33,13 +34,14 @@ function setup(payload: object, status = 200) {
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
+  history.replaceState(null, "", "/app/brain");
   state.project = "pagos & envíos";
 });
 
 it("no agrega datos de varios proyectos al quitar el filtro", () => {
   state.project = "";
   expect(setup(data)).not.toHaveBeenCalled();
-  expect(screen.getByText(/Elige un proyecto/)).toBeInTheDocument();
+  expect(screen.getByText(/Todavía no hay proyectos activos/)).toBeInTheDocument();
 });
 
 it("distingue un fallo de servicio de un panel sin lagunas", async () => {
@@ -52,16 +54,16 @@ it("indica el análisis parcial y evita inventar puntuaciones o permitir ensayos
   setup({ ...data, partial: true, role: "viewer" });
   expect(await screen.findByRole("status")).toHaveTextContent("Análisis parcial");
   expect(screen.getByText("Sin evaluar")).toBeInTheDocument();
-  fireEvent.click(screen.getByRole("button", { name: "Relevo" }));
+  fireEvent.click(screen.getByRole("button", { name: /^Relevo/ }));
   expect(screen.queryByText("Iniciar ensayo")).toBeNull();
 });
 
 it("envía resultados completos con versión y proyecto sin calcular autonomía antes de revisión", async () => {
   const fetcher = setup({ ...data, drills: [drill] });
-  fireEvent.click(await screen.findByRole("button", { name: "Relevo" }));
+  fireEvent.click(await screen.findByRole("button", { name: /^Relevo/ }));
   const submit = screen.getByRole("button", { name: "Enviar a revisión" });
   expect(submit).toBeDisabled();
-  fireEvent.change(screen.getByRole("combobox", { name: "Resultado" }), { target: { value: "assisted" } });
+  fireEvent.click(screen.getByRole("radio", { name: "Con ayuda" }));
   fireEvent.change(screen.getByLabelText(/Minutos empleados/), { target: { value: "9" } });
   fireEvent.change(screen.getByLabelText("Evidencia y resultado"), { target: { value: "Revisé el informe" } });
   expect(submit).toBeDisabled();
@@ -87,4 +89,65 @@ it("solo ofrece validar ensayos ajenos y exige la justificación", async () => {
   expect(screen.getByText("Validar ensayo")).toBeDisabled();
   fireEvent.change(screen.getByLabelText("Justificación de la revisión"), { target: { value: "Confirmado" } });
   expect(screen.getByText("Validar ensayo")).toBeEnabled();
+});
+
+it("conserva una nota sin minutos al cambiar de vista y recuperarse de un fallo de servicio", async () => {
+  const fetcher = setup({ ...data, drills: [drill] });
+  fireEvent.click(await screen.findByRole("button", { name: /^Relevo/ }));
+  fireEvent.click(screen.getByRole("radio", { name: "Bloqueada" }));
+  fireEvent.change(screen.getByLabelText(/impidió/), { target: { value: "Falta el procedimiento" } });
+  fireEvent.click(screen.getByRole("button", { name: "Resumen" }));
+  fireEvent.click(screen.getByRole("button", { name: "Continuar mi ensayo" }));
+  expect(screen.getByRole("button", { name: "Guardar borrador" })).toBeEnabled();
+  expect(screen.getByRole("button", { name: "Enviar a revisión" })).toBeDisabled();
+  fetcher.mockResolvedValueOnce(new Response("{}", { status: 502 }));
+  fireEvent.click(screen.getByRole("button", { name: "Actualizar" }));
+  expect(await screen.findByRole("alert")).toHaveTextContent("No se pudo actualizar");
+  expect(screen.getByDisplayValue("Falta el procedimiento")).toBeInTheDocument();
+  fireEvent.click(screen.getByText("Reintentar"));
+  await waitFor(() => expect(screen.queryByRole("alert")).toBeNull());
+  fireEvent.click(screen.getByText("Guardar borrador"));
+  await waitFor(() => expect(fetcher).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({
+    method: "POST", body: expect.stringContaining('"note":"Falta el procedimiento","minutes":0'),
+  })));
+});
+
+it("permite recuperar la nota local sin sobrescribir una edición de otra sesión", async () => {
+  const fetcher = setup({ ...data, drills: [drill] });
+  fireEvent.click(await screen.findByRole("button", { name: /^Relevo/ }));
+  fireEvent.click(screen.getByRole("radio", { name: "Sin ayuda" }));
+  fireEvent.change(screen.getByLabelText("Evidencia y resultado"), { target: { value: "Mi nota" } });
+  const updated = { ...drill, version: 4, answers: [{ outcome: "independent", note: "Otra nota", minutes: 5, interventions: 0 }] };
+  fetcher.mockResolvedValueOnce(new Response(JSON.stringify({ ...data, drills: [updated] })));
+  fireEvent.click(screen.getByRole("button", { name: "Actualizar" }));
+  expect(await screen.findByRole("alert")).toHaveTextContent("cambió en otra sesión");
+  expect(screen.getByDisplayValue("Mi nota")).toBeInTheDocument();
+  expect(screen.getByText("Guardar borrador")).toBeDisabled();
+  fireEvent.click(screen.getByText("Cargar versión guardada"));
+  expect(screen.getByDisplayValue("Otra nota")).toBeInTheDocument();
+  expect(screen.getByText("Enviar a revisión")).toBeEnabled();
+});
+
+it("retira los datos del panel cuando la sesión pierde acceso", async () => {
+  const fetcher = setup({ ...data, drills: [drill] });
+  fireEvent.click(await screen.findByRole("button", { name: /^Relevo/ }));
+  fetcher.mockResolvedValueOnce(new Response("{}", { status: 403 }));
+  fireEvent.click(screen.getByRole("button", { name: "Actualizar" }));
+  expect(await screen.findByRole("alert")).toHaveTextContent("ya no está disponible");
+  expect(screen.queryByText(task.prompt)).toBeNull();
+  expect(screen.queryByText("Guardar borrador")).toBeNull();
+});
+
+it("filtra las alertas priorizadas y abre la ejecución del primer ejemplo", async () => {
+  setup({ ...data, gap_count: 7, gaps: [
+    { kind: "guide", title: "Falta manual", action: "Escribe un procedimiento", refs: [] },
+    { kind: "failure", title: "Prueba fallida", action: "Revisa CI", refs: [],
+      examples: ["refundA", "refundB"], affected: 4, run_id: "r&1" },
+  ] });
+  fireEvent.change(await screen.findByLabelText("Filtrar lagunas"), { target: { value: "Pruebas" } });
+  expect(screen.getByText("1 de 7")).toBeInTheDocument();
+  expect(screen.queryByText("Falta manual")).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: /refundA/ }));
+  expect(screen.getByText(/refundB y 2 más/)).toBeInTheDocument();
+  expect(screen.getByRole("link", { name: /Ver ejecución del primer ejemplo/ })).toHaveAttribute("href", "/app/autopilot?run=r%261");
 });

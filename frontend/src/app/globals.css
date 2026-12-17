@@ -29,8 +29,8 @@
   --color-zinc-900: #14163a;
 }
 
-* {
-  border-color: #e4e4e7;
+@layer base {
+  * { border-color: #e4e4e7; }
 }
 
 body {
@@ -41,6 +41,42 @@ body {
     var(--background);
   color: var(--foreground);
   font-family: var(--font-sans);
+}
+
+body:has(dialog[open]) {
+  overflow: hidden;
+}
+
+/* Interfaz de trabajo. El sitio público conserva su propio tema. */
+.mnemo-app {
+  --primary: #2146c6;
+  --primary-hover: #19359b;
+  --foreground: #162341;
+  --color-zinc-900: var(--foreground);
+  --color-zinc-500: #59677e;
+  --background: #f9fafb;
+  color: var(--foreground);
+}
+
+.mnemo-app main h1.text-2xl {
+  font: 540 clamp(2.1rem, 3.8vw, 3rem)/1.1 var(--font-editorial), Georgia, serif;
+  letter-spacing: -.035em;
+  overflow-wrap: anywhere;
+  margin-block: 8px;
+}
+
+.mnemo-app :is(button, a, input, textarea, select, summary) {
+  scroll-margin-block-start: 80px;
+}
+
+.mnemo-app :is(button, select, summary):not(:disabled) {
+  cursor: pointer;
+}
+
+@media (max-width: 640px) {
+  .mnemo-app :where(input:not([type=checkbox], [type=radio]), textarea, select):focus {
+    font-size: 16px;
+  }
 }
 
 ::selection {
