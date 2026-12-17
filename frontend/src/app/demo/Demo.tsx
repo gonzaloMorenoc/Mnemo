@@ -26,6 +26,11 @@ function resolveLocation(hash: string, { families, runs, initialRun }: Scenario)
   return { section: valid ? section : -1, familyId, run };
 }
 
+// Cambia solo el fragmento y conserva el historial sin desmontar la visita.
+function navigateToFragment(fragment: string) {
+  window.location.hash = fragment;
+}
+
 function subscribe(update: () => void) {
   window.addEventListener("hashchange", update);
   return () => window.removeEventListener("hashchange", update);
@@ -92,7 +97,7 @@ function Visit({ hash, scenario, prefix, restart }: {
 
   function go(step: number, item?: string) {
     const target = paths[step] + (item ? "/" + item : "");
-    if (hash !== target) window.location.assign("#" + prefix + target);
+    if (hash !== target) navigateToFragment(prefix + target);
     setReceipt(false);
     if (step === section && hash === target) window.scrollTo(0, 0);
   }
