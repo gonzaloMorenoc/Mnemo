@@ -37,6 +37,8 @@ Partir del [flujo actual de Project Brain](../functional/project-brain.md). Ya e
 
 ## 3. Preparar la adopción por consultoras
 
+**Seguimiento del 17 de diciembre** · M11 y M12 implementadas en local. Las pruebas usan clientes ficticios con la misma clave de proyecto y una cuenta con roles diferentes. Cubren búsqueda, grafo, ensayos, informes y cartera. Antes de un piloto con datos reales, repetir las pruebas en el entorno de destino con datos sintéticos. [Guía de cartera](../functional/project-brain.md#revisar-la-cartera-de-una-organización).
+
 | ID | Tarea | Criterio de aceptación | Esfuerzo |
 |---|---|---|---|
 | M10 | Decidir el modelo de distribución | Comparar evaluación con licencia comercial, código abierto y licencia dual. Documentar la decisión del titular, el alcance del piloto y las condiciones para terceros. Mantener el texto de [LICENSE](../../LICENSE) hasta que haya una decisión expresa. | 1 d de análisis |

@@ -38,13 +38,55 @@ def metrics(answers):
 
 _OPEN_BLOCKERS = """
             from public.handover_blockers b join public.handover_drills d on d.id=b.drill_id
-            where d.org_id=%(org)s and d.project=%(project)s
+            where d.org_id=%(org)s and d.project=coalesce(%(project)s::text,d.project)
               and (d.participant=%(user)s or %(admin)s)
               and not exists (
                   select 1 from public.qa_knowledge k where k.id=b.knowledge_id and k.revision=b.knowledge_revision
                     and k.org_id=d.org_id and k.project=d.project and k.status='activo'
                     and k.kind not in ('contacto','dato_prueba'))
 """
+
+
+def portfolio(*, org_id, user_id):
+    """Totales de la organización en una instantánea, sin cargar notas ni fichas."""
+    with get_pool().connection() as conn, conn.cursor() as cur:
+        cur.execute("set transaction isolation level repeatable read, read only")
+        cur.execute("select role from public.memberships where org_id=%s and user_id=%s",
+                    (org_id, user_id))
+        membership = cur.fetchone()
+        if not membership or membership["role"] not in ADMINS:
+            raise PermissionError
+        cur.execute(repeats.PAIRS_SQL + """
+            , evidence as (
+                select project,
+                       count(*) filter(where status='ready') as ready,
+                       count(*) filter(where status='pending') as pending,
+                       count(*) filter(where status='changed') as changed
+                from pairs group by project
+            ), history as (
+                select project, max(reviewed_at) as last_review
+                from public.handover_drills
+                where org_id=%(org)s and state='validated' and not (tasks->0 ? 'solution')
+                group by project
+            ), opened as (
+                select d.project, count(*) as blockers,
+                       count(*) filter(where d.tasks->0 ? 'solution') as repeated
+        """ + _OPEN_BLOCKERS + """
+                group by d.project
+            )
+            select p.id,p.key,p.name,h.last_review,
+                   case when h.last_review is not null or o.blockers>0
+                        then coalesce(o.blockers,0) end as blockers,
+                   coalesce(o.repeated,0) as repeated,
+                   e.ready,e.pending,e.changed,e.ready+e.pending+e.changed as evidence
+            from public.projects p
+            left join history h on h.project=p.key
+            left join opened o on o.project=p.key
+            left join evidence e on e.project=p.key
+            where p.org_id=%(org)s and p.archived_at is null
+            order by p.name,p.key
+        """, dict(org=org_id, user=user_id, admin=True, project=None))
+        return {"org_id": org_id, "projects": cur.fetchall()}
 
 
 def executive_report(*, org_id, project, user_id):

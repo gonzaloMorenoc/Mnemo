@@ -75,6 +75,17 @@ export type ExecutiveReport = {
   before_help: number | null; after_help: number | null;
 };
 
+export type PortfolioProject = {
+  id: string; key: string; name: string; last_review: string | null;
+  blockers: number | null; repeated: number;
+  evidence: number | null; ready: number | null; pending: number | null; changed: number | null;
+};
+
+export function loadPortfolio(token: string, orgId: string, signal?: AbortSignal) {
+  return apiRequest<{ org_id: string; projects: PortfolioProject[] }>(
+    `/api/v2/brain/portfolio?${new URLSearchParams({ org_id: orgId })}`, "GET", { token, signal });
+}
+
 export function brainApi(token: string, orgId: string, project: string) {
   const params = new URLSearchParams({ org_id: orgId, project });
   return {

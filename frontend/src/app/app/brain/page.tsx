@@ -10,6 +10,7 @@ import { useActiveOrg } from "@/components/providers/org-provider";
 import { useAuth } from "@/components/providers/auth-provider";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Atlas } from "@/components/brain/Atlas";
+import { Portfolio } from "@/components/brain/Portfolio";
 import { Drills } from "@/components/brain/Drills";
 import { draftKey } from "@/components/brain/Worksheet";
 import { Overview } from "@/components/brain/Overview";
@@ -121,6 +122,16 @@ function ProjectPicker() {
 
 export default function BrainPage() {
   const { activeOrgId } = useActiveOrg();
+  const { user } = useAuth();
+  const { activeProject } = useActiveProject();
+  return <Workspace key={JSON.stringify([activeOrgId, user?.id, activeProject])} />;
+}
+
+function Workspace() {
+  const { activeOrgId, orgs } = useActiveOrg();
+  const [portfolio, setPortfolio] = useState(false);
+  const org = orgs?.find(item => item.id === activeOrgId);
+  const canCompare = org?.role === "admin" || org?.role === "owner";
   const { accessToken, user } = useAuth();
   const { activeProject, projects, setActiveProject, loading } = useActiveProject();
   const reportId = useSyncExternalStore(subscribe,
@@ -136,6 +147,25 @@ export default function BrainPage() {
       <Link href="/app/brain" className={styles.link}>Volver a Project Brain</Link>
     </section>;
   }
+  if (portfolio && canCompare && user && accessToken) {
+    return <div className={`brain-workspace ${styles.workspace}`}>
+      <header className={styles.masthead}>
+        <div><p className={styles.caption}>{org.name} · Project Brain</p>
+          <h1 className={styles.title}>Cartera de proyectos</h1></div>
+        <button className={styles.secondary} onClick={() => setPortfolio(false)}>Volver al proyecto</button>
+      </header>
+      <Portfolio orgId={activeOrgId} userId={user.id} token={accessToken} open={row => {
+        if (!projects.some(p => p.id === row.id && p.key === row.key)) {
+          toast.error("Actualiza la lista de proyectos antes de abrir el relevo.");
+          return;
+        }
+        history.replaceState(null, "", location.pathname + "#relevo");
+        setActiveProject(row.key);
+        setPortfolio(false);
+        window.scrollTo(0, 0);
+      }} />
+    </div>;
+  }
   const name = projects.find(p => p.key === activeProject)?.name || activeProject;
   return (
     <div className={`brain-workspace ${styles.workspace}`}>
@@ -144,9 +174,12 @@ export default function BrainPage() {
           {name && <p className={styles.caption}>Project Brain</p>}
           <h1 className={styles.title} data-long={name.length > 32}>{name || "Project Brain"}</h1>
         </div>
-        {name && <Link className={styles.primary} href="/app/knowledge?tab=preguntar" aria-label="Preguntar a Mnemo" title="Preguntar a Mnemo">
-          <MessageSquareText size={17} aria-hidden /><span>Preguntar<span className="hidden sm:inline"> a Mnemo</span></span>
-        </Link>}
+        <div className="flex flex-wrap gap-2">
+          {canCompare && <button className={styles.secondary} onClick={() => setPortfolio(true)}>Ver cartera</button>}
+          {name && <Link className={styles.primary} href="/app/knowledge?tab=preguntar" aria-label="Preguntar a Mnemo" title="Preguntar a Mnemo">
+            <MessageSquareText size={17} aria-hidden /><span>Preguntar<span className="hidden sm:inline"> a Mnemo</span></span>
+          </Link>}
+        </div>
       </header>
       {activeProject && activeOrgId && accessToken && user ?
         <Board key={JSON.stringify([activeOrgId, activeProject, user.id])} orgId={activeOrgId} project={activeProject} token={accessToken} userId={user.id} /> :

@@ -300,7 +300,7 @@ def test_project_drill_review_and_blocker_lifecycle(org):
 def test_drill_repeat_evidence(org, outcome):
     from src.continuity.drills import dashboard, change, Conflict
     from src.continuity.brain_api import Start, Review, Record, Resolve, Repeat
-    from src.continuity.drills import executive_report
+    from src.continuity.drills import executive_report, portfolio
 
     repo = QaKnowledgeRepository(DBURL, Mock())
     repo.embedder.embed.return_value = [1.0] + [0.0] * 383
@@ -339,6 +339,8 @@ def test_drill_repeat_evidence(org, outcome):
         change(**admin, command=Resolve(action="resolve", **key))
         assert not dashboard(**first)["recovery"]["compared"]
         assert executive_report(**admin)["ready"] == 1
+        project, = portfolio(org_id=org["org_id"], user_id=reviewer)["projects"]
+        assert project["blockers"] == 0 and project["ready"] == project["evidence"] == 1
         options = dashboard(**qa)["repeat_options"]
         assert len(options) == 1 and "note" not in repr(options)
         with pytest.raises(PermissionError):
@@ -347,6 +349,7 @@ def test_drill_repeat_evidence(org, outcome):
         assert "Notas del primer QA" not in repr(dashboard(**qa))
         assert dashboard(**admin)["recovery"]["items"][0]["status"] == "pending"
         assert executive_report(**admin)["pending"] == 1
+        assert portfolio(**org)["projects"][0]["pending"] == 1
         with pytest.raises(Conflict):
             change(**qa, command=repeat)
         answer = dict(outcome=outcome, minutes=5, interventions=int(outcome != "independent"), note="Prueba")
@@ -356,6 +359,7 @@ def test_drill_repeat_evidence(org, outcome):
             report = dashboard(**admin)["recovery"]
             assert report["changed"] == 1 and report["compared"] == 0
             assert executive_report(**admin)["changed"] == 1
+            assert portfolio(**org)["projects"][0]["changed"] == 1
             key["revision"] = 2
             change(**admin, command=Resolve(action="resolve", **key))
             with pytest.raises(Conflict):
@@ -372,6 +376,9 @@ def test_drill_repeat_evidence(org, outcome):
         assert report["recovered"] == int(outcome == "independent")
         summary = executive_report(**admin)
         assert summary["total"] == summary["compared"] == 1
+        project, = portfolio(**org)["projects"]
+        assert project["evidence"] == 0 and project["last_review"]
+        assert project["blockers"] == project["repeated"] == int(outcome == "blocked")
         assert summary["recovered"] == int(outcome == "independent")
         assert summary["assisted"] == int(outcome == "assisted")
         assert summary["blocked"] == summary["open_blockers"] == int(outcome == "blocked")
@@ -435,6 +442,8 @@ def test_homonymous_projects_are_isolated(org, other_org):
     outsider = dict(org, org_id=other_org["org_id"])
     assert not repo.search_semantic(**outsider, query_embedding=vector, project="pagos")
     assert not graph.build_graph(**outsider)["nodes"]
+    with pytest.raises(PermissionError):
+        drills.portfolio(**outsider)
     for read in (drills.dashboard, drills.executive_report):
         with pytest.raises(drills.Unavailable):
             read(**outsider, project="pagos")
@@ -450,6 +459,8 @@ def test_homonymous_projects_are_isolated(org, other_org):
         assert [n["label"] for n in nodes if n["type"] == "knowledge"] == [title]
         assert [s["title"] for s in drills.dashboard(**tenant, project="pagos")["sources"]] == [title]
 
+    with pytest.raises(PermissionError):
+        drills.portfolio(**outsider)
     north = drills.dashboard(**org, project="pagos")["drills"][0]
     assert not drills.dashboard(**outsider, project="pagos")["drills"]
     with pytest.raises(drills.Unavailable):
@@ -459,3 +470,25 @@ def test_homonymous_projects_are_isolated(org, other_org):
         drills.executive_report(**outsider, project="pagos")
     assert drills.executive_report(**org, project="pagos")["project_id"] != (
         drills.executive_report(**other_org, project="pagos")["project_id"])
+
+
+def test_portfolio_scopes_projects_and_distinguishes_no_history(org, other_org):
+    from src.continuity.drills import portfolio
+
+    with psycopg.connect(DBURL) as conn:
+        for actor, key in [(org, "pagos"), (org, "nuevo"), (org, "archivo"), (other_org, "pagos")]:
+            conn.execute("insert into public.projects(org_id,key,name,archived_at) values (%s,%s,%s,%s)",
+                         (actor["org_id"], key, key, "2026-01-01" if key == "archivo" else None))
+        conn.execute("""
+            insert into public.handover_drills(org_id,project,participant,state,tasks,answers,submitted_at,reviewed_at)
+            values (%s,'pagos',%s,'validated','[{"prompt":"Prueba"}]',
+                    '[{"outcome":"independent","note":"Reservado","minutes":3,"interventions":0}]', now(),now())
+        """, (org["org_id"], org["user_id"]))
+    rows = {r["key"]: r for r in portfolio(**org)["projects"]}
+    assert set(rows) == {"pagos", "nuevo"}
+    assert rows["pagos"]["blockers"] == 0 and rows["pagos"]["last_review"]
+    assert rows["pagos"]["evidence"] is None
+    assert rows["nuevo"]["blockers"] is None and rows["nuevo"]["last_review"] is None
+    other, = portfolio(**other_org)["projects"]
+    assert other["blockers"] is None and other["id"] != rows["pagos"]["id"]
+    assert "Reservado" not in repr(rows)

@@ -2,6 +2,16 @@
 
 **Objetivo** — comprobar si otra persona puede tomar una decisión de QA con la memoria disponible y localizar qué le impide trabajar sin ayuda.
 
+## Revisar la cartera de una organización
+
+En **Project Brain → Ver cartera**, un propietario o administrador puede consultar los proyectos activos de la organización seleccionada. Cambiar de cliente cierra la vista. Para comparar, filtra por nombre o clave y pulsa el título de una columna. Otra pulsación invierte el orden. Las filas sin datos quedan al final.
+
+- **Bloqueos abiertos** cuenta las tareas sin una solución vigente, incluidos los bloqueos que aparecieron durante una repetición. Sin ensayos validados aparece «Sin datos». Un cero indica que no quedan bloqueos abiertos.
+- **Último ensayo** indica la fecha de la última validación ordinaria. Las repeticiones se evalúan aparte.
+- **Evidencia pendiente** suma las tareas por repetir, en curso y no comparables por cambio de fuente. Si nunca hubo bloqueos originales aparece «Sin datos». Un cero significa que ningún caso está en esos tres estados. Los bloqueos sin solución figuran en la primera columna. No sumes las dos columnas porque una solución puede perder vigencia durante una repetición.
+
+Pulsa un valor para desplegar su desglose y elige **Abrir relevo** para consultar las tareas del proyecto. La cartera no muestra notas, identidades ni respuestas individuales.
+
 ## Preparar el piloto
 
 1. Elige un proyecto activo en **Memoria → Project Brain**. Usa una organización independiente si el cliente necesita permisos distintos. Los permisos se asignan por organización.

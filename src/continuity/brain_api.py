@@ -102,6 +102,11 @@ def brain(org_id: UUID, project: str = Query(min_length=1, max_length=300),
     return _execute(drills.dashboard, org_id=str(org_id), project=project, user_id=user.user_id)
 
 
+@router.get("/portfolio")
+def portfolio(org_id: UUID, user: AuthenticatedUser = Depends(get_current_user)):
+    return _execute(drills.portfolio, org_id=str(org_id), user_id=user.user_id)
+
+
 @router.get("/report")
 def report(org_id: UUID, project: str = Query(min_length=1, max_length=300),
            user: AuthenticatedUser = Depends(get_current_user)):

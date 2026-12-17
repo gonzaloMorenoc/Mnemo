@@ -131,3 +131,20 @@ def test_executive_report_checks_session_and_role(monkeypatch):
     monkeypatch.setattr(drills, "executive_report", refuse)
     assert client.get("/v2/brain/report", params={**params, "user_id": "forged"}).status_code == 403
     assert captured == dict(**params, user_id="me")
+
+
+def test_portfolio_uses_session_and_checks_permission(monkeypatch):
+    app = FastAPI()
+    app.include_router(router)
+    app.dependency_overrides[get_current_user] = lambda: AuthenticatedUser(user_id="qa", email="me@x.org", claims={})
+    client = TestClient(app)
+    org_id = str(uuid4())
+    captured = {}
+
+    def refuse(**kwargs):
+        captured.update(kwargs)
+        raise PermissionError
+
+    monkeypatch.setattr(drills, "portfolio", refuse)
+    assert client.get("/v2/brain/portfolio", params={"org_id": org_id, "user_id": "owner"}).status_code == 403
+    assert captured == {"org_id": org_id, "user_id": "qa"}

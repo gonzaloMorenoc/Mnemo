@@ -348,3 +348,21 @@
   .masthead .primary { margin-top: 21px; }
   .masthead .primary svg { flex-shrink: 0; }
 }
+
+.portfolioGrid { display: grid; grid-template-columns: minmax(0, 1.4fr) repeat(3, minmax(0, 1fr)); gap: 12px; align-items: center; padding: 14px 0; }
+.portfolioGrid button { display: flex; align-items: center; justify-content: center; gap: 6px; min-height: 44px; border-radius: 6px; }
+.portfolioSort { font-size: 13px; font-weight: 650; color: #43516c; }
+.portfolioGrid button:is(:hover, [aria-pressed=true], [aria-expanded=true]) { color: var(--cobalt); background: #eaf0ff; }
+.portfolioRow { border-top: 1px solid var(--line); }
+.portfolioRow .heading { font-size: 23px; margin-bottom: 4px; }
+.portfolioRow button span { display: none; }
+.portfolioRow b { font-size: 17px; color: var(--cobalt); font-variant-numeric: tabular-nums; }
+.portfolioRow b[data-empty=true] { font-size: 14px; font-weight: 500; color: #54627a; }
+.portfolioDetail { padding: 18px; border-left: 3px solid var(--cobalt); background: #edf2ff; display: flex; gap: 14px; align-items: center; justify-content: space-between; flex-wrap: wrap; font-size: 14px; margin-bottom: 14px; }
+@container (max-width: 760px) {
+  .portfolioGrid { grid-template-columns: minmax(0,1fr); gap: 3px; }
+  .portfolioSort { grid-template-columns: repeat(3,minmax(0,1fr)); }
+  .portfolioSort > span { grid-column: 1/-1; }
+  .portfolioRow .portfolioGrid button { justify-content: space-between; padding-inline: 8px; }
+  .portfolioRow button span { display: inline; font-size: 14px; }
+}

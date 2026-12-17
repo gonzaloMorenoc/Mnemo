@@ -70,7 +70,7 @@ def panel(cur, scope, role):
 
     # Calcular los totales antes del límite de detalle. La repetición de una
     # tarea bloqueada no crea un segundo denominador para la misma tarea.
-    cur.execute(_PAIRS + """
+    cur.execute(PAIRS_SQL + """
         select *,count(*) over() as total,
                count(*) filter(where status='compared') over() as compared,
                count(*) filter(where status='compared' and result->>'outcome'='independent') over() as recovered,
@@ -79,12 +79,12 @@ def panel(cur, scope, role):
     """, scope)
     rows = cur.fetchall()
     counts = {key: rows[0][key] if rows else 0 for key in ("total", "compared", "recovered", "changed")}
-    return {"recovery": {**counts, "items": [{k: v for k, v in row.items() if k not in counts} for row in rows]}}
+    return {"recovery": {**counts, "items": [{k: v for k, v in row.items() if k not in counts and k != "project"} for row in rows]}}
 
 
-_PAIRS = """
+PAIRS_SQL = """
         with pairs as (
-            select d.id as drill_id,b.task_index,d.tasks->b.task_index as task,
+            select d.project,d.id as drill_id,b.task_index,d.tasks->b.task_index as task,
                    (d.answers->b.task_index) - 'note' as original,
                    d.reviewed_at as original_date,r.reviewed_at as repeat_date,
                    case when r.state='validated' then (r.answers->0) - 'note' end as result,
@@ -105,14 +105,15 @@ _PAIRS = """
                   and a.org_id=d.org_id and a.project=d.project
                 order by a.reviewed_at desc nulls first,a.id limit 1
             ) r on true
-            where d.org_id=%(org)s and d.project=%(project)s and not (d.tasks->0 ? 'solution')
+            where d.org_id=%(org)s and d.project=coalesce(%(project)s::text,d.project)
+              and not (d.tasks->0 ? 'solution')
         )
 """
 
 
 def summary(cur, scope):
     # Misma población que el panel, sin el límite de detalle ni campos libres.
-    cur.execute(_PAIRS + """
+    cur.execute(PAIRS_SQL + """
         select now() as generated_at, count(*) as total,
                count(*) filter(where status='ready') as ready,
                count(*) filter(where status='open') as unresolved,
