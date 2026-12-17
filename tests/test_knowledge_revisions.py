@@ -291,6 +291,7 @@ def test_project_drill_review_and_blocker_lifecycle(org):
 def test_drill_repeat_evidence(org, outcome):
     from src.continuity.drills import dashboard, change, Conflict
     from src.continuity.brain_api import Start, Review, Record, Resolve, Repeat
+    from src.continuity.drills import executive_report
 
     repo = QaKnowledgeRepository(DBURL, Mock())
     repo.embedder.embed.return_value = [1.0] + [0.0] * 383
@@ -315,15 +316,20 @@ def test_drill_repeat_evidence(org, outcome):
             return Review(action="validate", drill_id=drill["id"], version=2, feedback="Comprobado")
 
         change(**first, command=Start(action="start"))
+        assert executive_report(**admin)["total"] == 0
+        with pytest.raises(PermissionError):
+            executive_report(**qa)
         original = dict(outcome="blocked", minutes=17, interventions=2, note="Notas del primer QA")
         review = submit(first, original)
         change(**admin, command=review)
         key = dict(drill_id=review.drill_id, task_index=0, item_id=source["id"], revision=1)
         repeat = Repeat(action="repeat", **key)
+        assert executive_report(**first)["unresolved"] == 1
         with pytest.raises(Conflict):
             change(**qa, command=repeat)
         change(**admin, command=Resolve(action="resolve", **key))
         assert not dashboard(**first)["recovery"]["compared"]
+        assert executive_report(**admin)["ready"] == 1
         options = dashboard(**qa)["repeat_options"]
         assert len(options) == 1 and "note" not in repr(options)
         with pytest.raises(PermissionError):
@@ -331,6 +337,7 @@ def test_drill_repeat_evidence(org, outcome):
         change(**qa, command=repeat)
         assert "Notas del primer QA" not in repr(dashboard(**qa))
         assert dashboard(**admin)["recovery"]["items"][0]["status"] == "pending"
+        assert executive_report(**admin)["pending"] == 1
         with pytest.raises(Conflict):
             change(**qa, command=repeat)
         answer = dict(outcome=outcome, minutes=5, interventions=int(outcome != "independent"), note="Prueba")
@@ -339,6 +346,7 @@ def test_drill_repeat_evidence(org, outcome):
             change(**admin, command=submit(qa, answer))
             report = dashboard(**admin)["recovery"]
             assert report["changed"] == 1 and report["compared"] == 0
+            assert executive_report(**admin)["changed"] == 1
             key["revision"] = 2
             change(**admin, command=Resolve(action="resolve", **key))
             with pytest.raises(Conflict):
@@ -353,6 +361,14 @@ def test_drill_repeat_evidence(org, outcome):
         report = dashboard(**admin)["recovery"]
         assert report["total"] == report["compared"] == 1
         assert report["recovered"] == int(outcome == "independent")
+        summary = executive_report(**admin)
+        assert summary["total"] == summary["compared"] == 1
+        assert summary["recovered"] == int(outcome == "independent")
+        assert summary["assisted"] == int(outcome == "assisted")
+        assert summary["blocked"] == summary["open_blockers"] == int(outcome == "blocked")
+        assert (summary["before_minutes"], summary["after_minutes"]) == (17, 5)
+        assert (summary["before_help"], summary["after_help"]) == (2, answer["interventions"])
+        assert "Notas del primer QA" not in repr(summary) and second not in repr(summary)
         pair, = report["items"]
         assert pair["original"]["minutes"] == 17 and pair["result"]["minutes"] == 5
         assert pair["current"] and pair["solution"]["revision"] == key["revision"]
@@ -362,6 +378,33 @@ def test_drill_repeat_evidence(org, outcome):
         repo.delete_item(**org, item_id=source["id"])
         report = dashboard(**admin)["recovery"]
         assert not report["items"][0]["current"] and report["compared"] == 1
+        assert executive_report(**admin)["outdated"] == 1
     finally:
         with psycopg.connect(DBURL) as conn:
             conn.execute("delete from auth.users where id in (%s,%s)", (second, reviewer))
+
+
+def test_report_counts_all_original_blockers_and_scopes_project(org):
+    from src.continuity.drills import dashboard, executive_report
+    from psycopg.types.json import Jsonb
+
+    with psycopg.connect(DBURL) as conn:
+        for project, count in (("A", 23), ("B", 2)):
+            conn.execute("insert into public.projects(org_id,key,name) values (%s,%s,%s)",
+                         (org["org_id"], project, project))
+            conn.execute("""
+                with inserted as (
+                    insert into public.handover_drills
+                       (org_id,project,participant,state,tasks,answers,submitted_at,reviewed_at)
+                    select %s,%s,%s,'validated',%s,%s,now(),now() from generate_series(1,%s)
+                    returning id
+                )
+                insert into public.handover_blockers(drill_id,task_index) select id,0 from inserted
+            """, (org["org_id"], project, org["user_id"], Jsonb([{"prompt": "Ejercicio"}]),
+                  Jsonb([dict(outcome="blocked", minutes=3, interventions=1, note="Privado")]), count))
+    assert len(dashboard(**org, project="A")["recovery"]["items"]) == 20
+    summary = executive_report(**org, project="A")
+    assert summary["total"] == summary["open_blockers"] == summary["unresolved"] == 23
+    assert summary["before_minutes"] is None and summary["after_minutes"] is None
+    assert executive_report(**org, project="B")["total"] == 2
+    assert "Privado" not in repr(summary)

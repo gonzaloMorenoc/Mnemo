@@ -114,3 +114,20 @@ def test_repeat_rejects_client_supplied_task_and_identity():
     for extra in (dict(participant=uuid4()), dict(tasks=[]), dict(answers=[]), dict(comparable=True)):
         with pytest.raises(ValidationError):
             Repeat(**fields, **extra)
+
+
+def test_executive_report_checks_session_and_role(monkeypatch):
+    app = FastAPI()
+    app.include_router(router)
+    app.dependency_overrides[get_current_user] = lambda: AuthenticatedUser(user_id="me", email="me@x.org", claims={})
+    params = dict(org_id=str(uuid4()), project="A")
+    client = TestClient(app)
+    captured = {}
+
+    def refuse(**kwargs):
+        captured.update(kwargs)
+        raise PermissionError
+
+    monkeypatch.setattr(drills, "executive_report", refuse)
+    assert client.get("/v2/brain/report", params={**params, "user_id": "forged"}).status_code == 403
+    assert captured == dict(**params, user_id="me")

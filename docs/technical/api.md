@@ -233,7 +233,10 @@ Requiere las migraciones `041_handover_drills.sql` y `042_handover_repeats.sql`.
 | Método | Ruta | Respuesta | Auth |
 |---|---|---|---|
 | `GET` | `/v2/brain` | Índice, pruebas observadas, señales priorizadas, referencias, tareas sugeridas, ensayos visibles y bloqueos | JWT + miembro de la organización |
+| `GET` | `/v2/brain/report` | Resumen agregado del proyecto en una lectura consistente, sin paginación ni notas | JWT y owner/admin |
 | `POST` | `/v2/brain/drills` | `{"ok":true}` | JWT y rol según la acción |
+
+El informe devuelve `project`, `project_id`, `generated_at`, `total`, `open_blockers`, los estados de seguimiento (`ready`, `unresolved`, `pending`, `changed`, `compared`) y los resultados comparables (`recovered`, `assisted`, `blocked`). `outdated` cuenta soluciones que perdieron vigencia tras validar. Las sumas `before_minutes`, `after_minutes`, `before_help` y `after_help` son nulas sin pares comparables. El navegador prepara el HTML sin firma.
 
 El panel devuelve `task_signature` (huella SHA-256 de las tareas propuestas), `reviewer_available` (hay otro administrador o propietario) y `pending_count` (total de envíos ajenos que la sesión puede revisar). Para cada aviso de pruebas, `affected` cuenta los nombres afectados y `examples` contiene hasta tres de ellos. El campo `run_id` corresponde al primer ejemplo si hay un resultado asociado.
 

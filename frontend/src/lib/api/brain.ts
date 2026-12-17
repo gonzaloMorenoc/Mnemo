@@ -67,9 +67,18 @@ export type Command =
   | (Existing & { action: "discard" | "withdraw" })
   | (BlockerKey & { action: "resolve" | "repeat" });
 
+export type ExecutiveReport = {
+  project: string; project_id: string; generated_at: string;
+  total: number; ready: number; unresolved: number; pending: number; changed: number;
+  compared: number; recovered: number; assisted: number; blocked: number; outdated: number;
+  open_blockers: number; before_minutes: number | null; after_minutes: number | null;
+  before_help: number | null; after_help: number | null;
+};
+
 export function brainApi(token: string, orgId: string, project: string) {
   const params = new URLSearchParams({ org_id: orgId, project });
   return {
+    report: () => apiRequest<ExecutiveReport>(`/api/v2/brain/report?${params}`, "GET", { token }),
     load: () => apiRequest<Brain>(`/api/v2/brain?${params}`, "GET", { token }),
     change: (body: Command) => apiRequest<{ ok: boolean }>(`/api/v2/brain/drills?${params}`, "POST", { token, body }),
   };

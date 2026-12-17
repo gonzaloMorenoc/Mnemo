@@ -70,7 +70,19 @@ def panel(cur, scope, role):
 
     # Calcular los totales antes del límite de detalle. La repetición de una
     # tarea bloqueada no crea un segundo denominador para la misma tarea.
-    cur.execute("""
+    cur.execute(_PAIRS + """
+        select *,count(*) over() as total,
+               count(*) filter(where status='compared') over() as compared,
+               count(*) filter(where status='compared' and result->>'outcome'='independent') over() as recovered,
+               count(*) filter(where status='changed') over() as changed
+        from pairs order by coalesce(repeat_date,original_date) desc,drill_id,task_index limit 20
+    """, scope)
+    rows = cur.fetchall()
+    counts = {key: rows[0][key] if rows else 0 for key in ("total", "compared", "recovered", "changed")}
+    return {"recovery": {**counts, "items": [{k: v for k, v in row.items() if k not in counts} for row in rows]}}
+
+
+_PAIRS = """
         with pairs as (
             select d.id as drill_id,b.task_index,d.tasks->b.task_index as task,
                    (d.answers->b.task_index) - 'note' as original,
@@ -95,12 +107,26 @@ def panel(cur, scope, role):
             ) r on true
             where d.org_id=%(org)s and d.project=%(project)s and not (d.tasks->0 ? 'solution')
         )
-        select *,count(*) over() as total,
-               count(*) filter(where status='compared') over() as compared,
-               count(*) filter(where status='compared' and result->>'outcome'='independent') over() as recovered,
-               count(*) filter(where status='changed') over() as changed
-        from pairs order by coalesce(repeat_date,original_date) desc,drill_id,task_index limit 20
+"""
+
+
+def summary(cur, scope):
+    # Misma población que el panel, sin el límite de detalle ni campos libres.
+    cur.execute(_PAIRS + """
+        select now() as generated_at, count(*) as total,
+               count(*) filter(where status='ready') as ready,
+               count(*) filter(where status='open') as unresolved,
+               count(*) filter(where status='pending') as pending,
+               count(*) filter(where status='changed') as changed,
+               count(*) filter(where status='compared') as compared,
+               count(*) filter(where status='compared' and result->>'outcome'='independent') as recovered,
+               count(*) filter(where status='compared' and result->>'outcome'='assisted') as assisted,
+               count(*) filter(where status='compared' and result->>'outcome'='blocked') as blocked,
+               count(*) filter(where status='compared' and not current) as outdated,
+               sum((original->>'minutes')::int) filter(where status='compared') as before_minutes,
+               sum((result->>'minutes')::int) filter(where status='compared') as after_minutes,
+               sum((original->>'interventions')::int) filter(where status='compared') as before_help,
+               sum((result->>'interventions')::int) filter(where status='compared') as after_help
+        from pairs
     """, scope)
-    rows = cur.fetchall()
-    counts = {key: rows[0][key] if rows else 0 for key in ("total", "compared", "recovered", "changed")}
-    return {"recovery": {**counts, "items": [{k: v for k, v in row.items() if k not in counts} for row in rows]}}
+    return cur.fetchone()

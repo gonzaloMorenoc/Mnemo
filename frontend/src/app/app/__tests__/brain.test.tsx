@@ -189,3 +189,20 @@ it("contrasta los tiempos y advierte si la solución ya no está vigente", async
   expect(report.getByText(/5 min · 0 intervenciones/)).toBeVisible();
   expect(report.getByText(/La solución cambió/)).toBeVisible();
 });
+
+it("vuelve a consultar los permisos al descargar y avisa si se han revocado", async () => {
+  const fetcher = setup({ ...data, project: state.project, role: "admin", recovery: { total: 0 } });
+  fireEvent.click(await screen.findByRole("button", { name: /^Relevo/ }));
+  fetcher.mockResolvedValueOnce(new Response("{}", { status: 403 }));
+  fireEvent.click(screen.getByRole("button", { name: "Descargar informe HTML" }));
+  expect(await screen.findByRole("alert")).toHaveTextContent("comprueba tus permisos");
+  expect(fetcher).toHaveBeenLastCalledWith("/api/v2/brain/report?org_id=org&project=pagos+%26+env%C3%ADos",
+    expect.objectContaining({ method: "GET", cache: "no-store" }));
+});
+
+it("un enlace del informe nunca muestra otro proyecto activo", () => {
+  history.replaceState(null, "", "/app/brain?informe=otro#relevo");
+  const fetcher = setup(data);
+  expect(screen.getByText(/proyecto no está disponible/)).toBeVisible();
+  expect(fetcher).not.toHaveBeenCalled();
+});

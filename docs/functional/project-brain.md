@@ -31,6 +31,14 @@ El panel ofrece las 20 tareas disponibles más antiguas. Cada bloqueo admite una
 
 En **¿Funcionó la solución?**, el primer indicador mide las tareas resueltas sin ayuda sobre las primeras repeticiones comparables validadas. El segundo muestra cuántos bloqueos originales llegaron a esa comparación. Un segundo bloqueo sigue requiriendo atención, pero no incrementa el total de tareas originales. El detalle muestra hasta 20 pares. Los recuentos incluyen todo el proyecto. El historial conserva por separado hasta diez ensayos ordinarios y diez repeticiones. La última repetición no reemplaza la autonomía del último ensayo ordinario en Resumen.
 
+## Exportar el informe para el cliente
+
+En **Project Brain → Relevo**, un administrador o propietario puede pulsar **Descargar informe HTML**. El servidor comprueba los permisos de nuevo y calcula los totales del proyecto en ese instante. La fecha está en UTC. Abre el archivo en el navegador para leerlo sin conexión o usa Imprimir y elige Guardar como PDF.
+
+El resumen incluye la clave de proyecto y un enlace al panel que exige acceso a la organización correspondiente. Omite nombres de participantes, respuestas, notas, comentarios y fichas. Quien reciba una copia podrá leer los recuentos aunque no tenga cuenta. Comprueba que la clave del proyecto y las cifras se puedan compartir antes de enviarla.
+
+Los tiempos e intervenciones suman únicamente los pares comparables. Los bloqueos abiertos incluyen también los surgidos al repetir y los reabiertos. No sumes ese recuento al de tareas pendientes. Una ficha modificada después de validar queda señalada sin alterar el resultado histórico. Para acreditar un traspaso utiliza el acta firmada. El informe es informativo.
+
 ## Interpretar los indicadores
 
 - **Continuidad** conserva el índice del acta de traspaso. Mide documentación, incluidas cantidades agregadas de fichas de oficio. Con menos de dos dimensiones medibles aparece «Sin datos».

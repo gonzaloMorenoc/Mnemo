@@ -1,3 +1,4 @@
+import { ReportDownload } from "./ReportDownload";
 import type { Answer } from "@/lib/api/brain";
 import { outcomes, Reference, taskName, type Scope } from "./Task";
 import s from "./brain.module.css";
@@ -35,10 +36,18 @@ export function RecoveryPanel({ scope, active }: { scope: Scope; active: boolean
         </div>)}
     </section>;
   }
-  if (!report?.total || !["admin", "owner"].includes(data.role)) return null;
+  if (!report || !["admin", "owner"].includes(data.role)) return null;
+  if (!report.total) return <section>
+    <h2 className={s.heading}>Informe de relevo</h2>
+    <p className={s.hint}>Aún no hay tareas bloqueadas en los ensayos validados.</p>
+    <ReportDownload scope={scope} />
+  </section>;
   const { compared, total, recovered, changed } = report;
   return <section aria-labelledby="recovery-title">
-    <h2 id="recovery-title" className={s.heading}>¿Funcionó la solución?</h2>
+    <div className={s.sectionHeader}>
+      <h2 id="recovery-title" className={s.heading}>¿Funcionó la solución?</h2>
+      <ReportDownload scope={scope} />
+    </div>
     <div className="my-4 grid gap-4 rounded-xl bg-[#eaf0ff] p-5 sm:grid-cols-2">
       <div>
         <p className={s.caption}>Resueltas sin ayuda</p>

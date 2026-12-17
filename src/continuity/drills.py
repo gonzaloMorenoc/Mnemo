@@ -36,6 +36,30 @@ def metrics(answers):
                 blocked=sum(a["outcome"] == "blocked" for a in answers))
 
 
+_OPEN_BLOCKERS = """
+            from public.handover_blockers b join public.handover_drills d on d.id=b.drill_id
+            where d.org_id=%(org)s and d.project=%(project)s
+              and (d.participant=%(user)s or %(admin)s)
+              and not exists (
+                  select 1 from public.qa_knowledge k where k.id=b.knowledge_id and k.revision=b.knowledge_revision
+                    and k.org_id=d.org_id and k.project=d.project and k.status='activo'
+                    and k.kind not in ('contacto','dato_prueba'))
+"""
+
+
+def executive_report(*, org_id, project, user_id):
+    with get_pool().connection() as conn, conn.cursor() as cur:
+        cur.execute("set transaction isolation level repeatable read, read only")
+        if _role(cur, user_id, org_id, project) not in ADMINS:
+            raise PermissionError
+        scope = dict(org=org_id, project=project, user=user_id, admin=True)
+        cur.execute("select id from public.projects where org_id=%s and key=%s", (org_id, project))
+        project_id = cur.fetchone()["id"]
+        cur.execute("select count(*) as total " + _OPEN_BLOCKERS, scope)
+        opened = cur.fetchone()["total"]
+        return dict(project=project, project_id=project_id, open_blockers=opened, **repeats.summary(cur, scope))
+
+
 def dashboard(*, org_id, project, user_id):
     with get_pool().connection() as conn, conn.cursor() as cur:
         cur.execute("set transaction isolation level repeatable read, read only")
@@ -79,13 +103,7 @@ def dashboard(*, org_id, project, user_id):
         cur.execute("""
             select d.id as drill_id, b.task_index, d.tasks->b.task_index as task,
                    d.answers->b.task_index->>'note' as note, count(*) over() as total
-            from public.handover_blockers b join public.handover_drills d on d.id=b.drill_id
-            where d.org_id=%(org)s and d.project=%(project)s
-              and (d.participant=%(user)s or %(admin)s)
-              and not exists (
-                  select 1 from public.qa_knowledge k where k.id=b.knowledge_id and k.revision=b.knowledge_revision
-                    and k.org_id=d.org_id and k.project=d.project and k.status='activo'
-                    and k.kind not in ('contacto','dato_prueba'))
+        """ + _OPEN_BLOCKERS + """
             order by d.reviewed_at, d.id, b.task_index limit 20
         """, scope)
         blockers = cur.fetchall()

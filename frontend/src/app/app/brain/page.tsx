@@ -122,7 +122,20 @@ function ProjectPicker() {
 export default function BrainPage() {
   const { activeOrgId } = useActiveOrg();
   const { accessToken, user } = useAuth();
-  const { activeProject, projects } = useActiveProject();
+  const { activeProject, projects, setActiveProject, loading } = useActiveProject();
+  const reportId = useSyncExternalStore(subscribe,
+    () => new URLSearchParams(location.search).get("informe"), () => null);
+  const target = projects.find(p => p.id === reportId);
+  if (reportId && (!target || target.key !== activeProject)) {
+    if (loading) return <Skeleton className="mt-5 h-56 w-full rounded-xl" />;
+    return <section className={styles.workspace}>
+      <h1 className={styles.heading}>Informe de relevo</h1>
+      {target ? <button className={styles.primary} onClick={() => setActiveProject(target.key)}>
+        Abrir relevo de {target.name}
+      </button> : <p>El proyecto no está disponible en la organización activa. Comprueba tu organización y tus permisos.</p>}
+      <Link href="/app/brain" className={styles.link}>Volver a Project Brain</Link>
+    </section>;
+  }
   const name = projects.find(p => p.key === activeProject)?.name || activeProject;
   return (
     <div className={`brain-workspace ${styles.workspace}`}>
