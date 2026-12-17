@@ -221,7 +221,9 @@ def test_project_drill_review_and_blocker_lifecycle(org):
         with psycopg.connect(DBURL) as conn:
             conn.execute("update public.memberships set role='member' where user_id=%s and org_id=%s",
                          (other_id, org["org_id"]))
-        change(**qa, command=start)
+        with pytest.raises(Conflict):
+            change(**qa, command=Start(action="start", task_signature="0" * 64))
+        change(**qa, command=Start(action="start", task_signature=dashboard(**qa)["task_signature"]))
         with pytest.raises(Conflict):
             change(**qa, command=start)
         report = dashboard(**qa)
@@ -242,6 +244,9 @@ def test_project_drill_review_and_blocker_lifecycle(org):
         answers = [answer, dict(answer, outcome="blocked", note="Falta la regla", interventions=2)]
         change(**qa, command=Record(drill_id=d["id"], version=2, action="submit", answers=answers))
         assert not dashboard(**owner)["blockers"]
+        assert dashboard(**owner)["pending_count"] == 1
+        assert dashboard(**qa)["pending_count"] == 0
+        assert dashboard(**qa)["reviewer_available"] and not dashboard(**owner)["reviewer_available"]
         review = dict(drill_id=d["id"], version=3, feedback="Falta una referencia")
         with pytest.raises(PermissionError):
             change(**qa, command=Review(**review, action="validate"))
@@ -260,6 +265,12 @@ def test_project_drill_review_and_blocker_lifecycle(org):
         with pytest.raises(PermissionError):
             change(**qa, command=fix)
         change(**owner, command=fix)
+        assert not dashboard(**owner)["blockers"]
+        repo.update_item(**org, item_id=guide["id"], fields={"approach": "Cambió la solución"})
+        assert dashboard(**owner)["blocker_count"] == 1
+        with pytest.raises(Conflict):
+            change(**owner, command=fix)
+        change(**owner, command=Resolve(**dict(closure, revision=2), item_id=guide["id"]))
         assert not dashboard(**owner)["blockers"]
         repo.delete_item(**org, item_id=guide["id"])
         assert dashboard(**owner)["blocker_count"] == 1

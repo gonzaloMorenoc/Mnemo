@@ -235,15 +235,17 @@ Requiere la migración `041_handover_drills.sql`. Ambas rutas reciben `org_id` (
 | `GET` | `/v2/brain` | Índice, pruebas observadas, señales priorizadas, referencias, tareas sugeridas, ensayos visibles y bloqueos | JWT + miembro de la organización |
 | `POST` | `/v2/brain/drills` | `{"ok":true}` | JWT y rol según la acción |
 
+El panel devuelve `task_signature` (huella SHA-256 de las tareas propuestas), `reviewer_available` (hay otro administrador o propietario) y `pending_count` (total de envíos ajenos que la sesión puede revisar). Para cada aviso de pruebas, `affected` cuenta los nombres afectados y `examples` contiene hasta tres de ellos. El campo `run_id` corresponde al primer ejemplo si hay un resultado asociado.
+
 El cuerpo JSON usa el discriminador `action`. Un usuario con rol `viewer` solo tiene lectura. Por proyecto, cada participante puede tener un único ensayo en borrador o enviado. Las modificaciones del ensayo exigen el par `drill_id` y `version` devuelto por el panel. El servidor bloquea la fila y comprueba la versión antes de aplicar cambios.
 
 | Acción | Datos y reglas |
 |---|---|
-| `start` | Sin campos adicionales. El servidor genera de una a cinco tareas del proyecto. |
-| `save` o `submit` | El participante envía `answers` en el orden de las tareas. Cada respuesta incluye `outcome` (independent, assisted o blocked), `minutes` (1–1440), `interventions` (0–100) y `note` (1–800 caracteres). Solo al guardar se admiten entradas nulas para tareas pendientes. |
+| `start` | El servidor genera de una a cinco tareas del proyecto. Si se envía la huella opcional `task_signature` del panel y las tareas han cambiado, responde 409 sin crear el ensayo. |
+| `save` o `submit` | El participante envía `answers` en el orden de las tareas. Cada respuesta incluye `outcome` (independent, assisted o blocked), `minutes` (1–1440), `interventions` (0–100) y `note` (1–800 caracteres). En un envío, `independent` exige cero intervenciones y `assisted` exige al menos una. Solo `save` permite tareas nulas y respuestas incompletas con cero minutos, nota vacía o intervenciones pendientes. |
 | `discard` o `withdraw` | El participante elimina su borrador o recupera como borrador un ensayo que sigue pendiente de revisión. |
 | `validate` o `return` | Otro owner/admin revisa el envío con `feedback` de 1–800 caracteres. Validar cierra el ensayo y crea un bloqueo por cada tarea bloqueada. Devolver permite editar y reenviar. |
-| `resolve` | Owner/admin envía `drill_id`, `task_index` (desde cero), `item_id` y `revision` de la ficha activa del proyecto que documenta la solución. El cierre se verifica contra esa revisión y un bloqueo todavía abierto. |
+| `resolve` | Owner/admin envía `drill_id`, `task_index` (desde cero), `item_id` y `revision` de la ficha activa del proyecto que documenta la solución. El cierre se verifica contra esa revisión y un bloqueo todavía abierto. El bloqueo se reabre si la revisión cambia o la ficha deja de ser válida. |
 
 Errores específicos de estas rutas incluyen 403 por rol o transición prohibida, 404 por recurso fuera de alcance, 409 por conflicto de versión o estado, 422 por formato y 502 ante un fallo de PostgreSQL. [Procedimiento, visibilidad y límites](../functional/project-brain.md).
 

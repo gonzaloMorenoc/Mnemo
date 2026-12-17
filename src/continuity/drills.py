@@ -55,11 +55,14 @@ def dashboard(*, org_id, project, user_id):
                 where d.org_id=%(org)s and d.project=%(project)s
                   and (d.participant=%(user)s or (%(admin)s and d.state<>'draft'))
             )
+            , queue as (
             (select * from visible where mine and state<>'validated')
             union all
             (select * from visible where not mine and state='submitted' order by submitted_at, id limit 10)
             union all
             (select * from visible where state='validated' order by reviewed_at desc, id limit 10)
+            )
+            select * from queue order by reviewed_at desc nulls first, submitted_at, id
         """, scope)
         drills = cur.fetchall()
         for drill in drills:
@@ -72,13 +75,22 @@ def dashboard(*, org_id, project, user_id):
             where d.org_id=%(org)s and d.project=%(project)s
               and (d.participant=%(user)s or %(admin)s)
               and not exists (
-                  select 1 from public.qa_knowledge k where k.id=b.knowledge_id
+                  select 1 from public.qa_knowledge k where k.id=b.knowledge_id and k.revision=b.knowledge_revision
                     and k.org_id=d.org_id and k.project=d.project and k.status='activo'
                     and k.kind not in ('contacto','dato_prueba'))
             order by d.reviewed_at, d.id, b.task_index limit 20
         """, scope)
         blockers = cur.fetchall()
+        cur.execute("""
+            select exists(select 1 from public.memberships
+              where org_id=%(org)s and role in ('owner','admin') and user_id<>%(user)s) as available,
+              (select count(*) from public.handover_drills
+               where org_id=%(org)s and project=%(project)s and state='submitted'
+                 and participant<>%(user)s and %(admin)s) as pending
+        """, scope)
+        queue = cur.fetchone()
         return {**report, "role": role, "drills": drills, "blockers": blockers,
+                "reviewer_available": queue["available"], "pending_count": queue["pending"],
                 "blocker_count": blockers[0]["total"] if blockers else 0}
 
 
@@ -90,7 +102,7 @@ def _resolve(cur, drill_id, org_id, project, user_id, command):
         where b.drill_id=%s and b.task_index=%s
           and k.id=%s and k.revision=%s and k.org_id=%s and k.project=%s and k.status='activo'
           and k.kind not in ('contacto','dato_prueba')
-          and not exists (select 1 from public.qa_knowledge old where old.id=b.knowledge_id
+          and not exists (select 1 from public.qa_knowledge old where old.id=b.knowledge_id and old.revision=b.knowledge_revision
                           and old.org_id=k.org_id and old.project=k.project and old.status='activo'
                           and old.kind not in ('contacto','dato_prueba'))
     """, (user_id, drill_id, command.task_index, command.item_id, command.revision, org_id, project))
@@ -105,7 +117,10 @@ def change(*, org_id, project, user_id, command):
         if role not in {"member", *ADMINS} or (action in ("validate", "return", "resolve") and role not in ADMINS):
             raise PermissionError
         if action == "start":
-            tasks = snapshot(cur, org_id=org_id, project=project, user_id=user_id)["tasks"]
+            preview = snapshot(cur, org_id=org_id, project=project, user_id=user_id)
+            if command.task_signature and preview["task_signature"] != command.task_signature:
+                raise Conflict("Han cambiado las tareas. Actualiza el panel para revisarlas.")
+            tasks = preview["tasks"]
             if not tasks:
                 raise Conflict("Añade una ficha operativa o importa resultados antes de iniciar el ensayo.")
             cur.execute("""

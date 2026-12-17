@@ -1,6 +1,8 @@
 """Panel operativo por proyecto. Solo evidencia local, sin IA ni efectos externos."""
+import json
 from collections import Counter, defaultdict
 from datetime import datetime, timezone
+from hashlib import sha256
 
 from src.ai.evidence import PRIVATE_KINDS
 from src.continuity.index import read_index
@@ -17,6 +19,41 @@ PROMPTS = {
 MAX_GAPS = 30
 
 
+# Un aviso por ficha y motivo. Se conserva una muestra acotada de pruebas.
+_ISSUES = {
+    "failure": ("Prueba vinculada fallida", "Revisa el fallo de la última ejecución de esta prueba."),
+    "missing": ("Sin resultado reciente", "Comprueba el nombre de la prueba y ejecútala en este proyecto."),
+    "before": ("Cambio sin verificar", "Repite la prueba para comprobar la última revisión."),
+    "pending": ("Sin resultado estable", "Revisa los reintentos y las pruebas omitidas tras el cambio."),
+}
+
+
+def _issues(item, names, latest):
+    grouped = defaultdict(list)
+    for name in sorted(names):
+        row = latest.get(name)
+        if not row:
+            reason = "missing"
+        elif row["ran_at"] <= item["changed_at"]:
+            reason = "before"
+        elif row["status"] == "fail":
+            reason = "failure"
+        elif row["status"] == "pass":
+            continue
+        else:
+            reason = "pending"
+        grouped[reason].append(name)
+    for reason, tests in grouped.items():
+        # El enlace corresponde siempre al primer ejemplo mostrado.
+        if reason != "missing":
+            tests.sort(key=lambda name: latest[name]["ran_at"], reverse=True)
+        yield reason, tests, latest.get(tests[0], {}).get("run_id")
+
+
+def task_signature(tasks):
+    return sha256(json.dumps(tasks, sort_keys=True).encode()).hexdigest()
+
+
 def build_report(items, results, *, project, now, partial, supported):
     active = [k for k in items if k["project"] == project and k["status"] == "activo"
               and k["kind"] not in PRIVATE_KINDS]
@@ -28,8 +65,9 @@ def build_report(items, results, *, project, now, partial, supported):
             families[result["family_id"]].add(result["test_name"])
     gaps, tasks = [], []
 
-    def gap(kind, title, action, refs=(), run=None):
-        gaps.append(dict(kind=kind, title=title, action=action, refs=list(refs), run_id=run))
+    def gap(kind, title, action, refs=(), run=None, tests=()):
+        gaps.append(dict(kind=kind, title=title, action=action, refs=list(refs), run_id=run,
+                         examples=tests[:3], affected=len(tests)))
 
     if not results:
         gap("ci", "Sin resultados de pruebas", "Conecta el CI o importa un informe de este proyecto.")
@@ -53,20 +91,11 @@ def build_report(items, results, *, project, now, partial, supported):
         if item["kind"] not in ("riesgo", "regla_negocio", "flujo"):
             continue
         names = _test_tags(item) | families.get(item.get("defect_family_id"), set())
-        observed = [latest[n] for n in sorted(names) if n in latest]
         ref = [_ref(item)]
-        failed = next((r for r in observed if r["status"] == "fail"), None)
-        if failed:
-            gap("failure", "Prueba vinculada fallida", failed["test_name"], ref, failed["run_id"])
-        elif not names:
+        if not names:
             gap("link", "Sin prueba vinculada", "Añade una etiqueta test:nombre o vincula una familia.", ref)
-        elif not observed:
-            gap("missing", "Prueba sin resultado en la ventana", "Comprueba los nombres y ejecuta la prueba.", ref)
-        elif all(r["ran_at"] <= item["changed_at"] for r in observed):
-            gap("before", "Cambio sin verificar", "Vuelve a ejecutar las pruebas tras la última revisión.", ref)
-        elif not any(r["status"] == "pass" and r["ran_at"] > item["changed_at"] for r in observed):
-            gap("pending", "Sin resultado estable tras el cambio", "Revisa las pruebas omitidas o intermitentes.",
-                ref, max(observed, key=lambda r: r["ran_at"])["run_id"])
+        for reason, tests, run in _issues(item, names, latest):
+            gap(reason, *_ISSUES[reason], ref, run, tests)
         if item["kind"] != "flujo" and item["id"] not in supported:
             gap("support", "Sin respaldo en el dominio", "Añade una lección o patrón del mismo dominio.", ref)
     for old in insights["stale"]:
@@ -75,7 +104,7 @@ def build_report(items, results, *, project, now, partial, supported):
     order = ["failure", "conflict", "ci", "guide", "before", "pending", "link", "missing", "support", "age"]
     gaps.sort(key=lambda g: order.index(g["kind"]))
     return dict(project=project, active=len(active), partial=insights["partial"],
-                gap_count=len(gaps), gaps=gaps[:MAX_GAPS], tasks=tasks,
+                gap_count=len(gaps), gaps=gaps[:MAX_GAPS], tasks=tasks, task_signature=task_signature(tasks),
                 tests=Counter(r["status"] for r in latest.values()),
                 recent=[dict(name=name, status=r["status"], run_id=r["run_id"], ran_at=r["ran_at"])
                         for name, r in latest.items() if r["status"] in ("fail", "flaky")][:5],
@@ -84,7 +113,7 @@ def build_report(items, results, *, project, now, partial, supported):
 
 def snapshot(cur, *, org_id, project, user_id):
     index = read_index(cur, org_id=org_id, project=project, user_id=user_id)
-    items, results, partial = load_window(cur, org_id=org_id, project=project, shared=False)
+    items, results, partial = load_window(cur, org_id=org_id, project=project, shared=False, active_only=True)
     cur.execute("""
         select k.id::text from public.qa_knowledge k
         where k.org_id=%s and k.project=%s and k.status='activo' and k.kind in ('riesgo','regla_negocio')

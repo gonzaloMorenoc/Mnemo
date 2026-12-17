@@ -166,6 +166,7 @@ from public.qa_knowledge k
 join public.knowledge_revisions h on h.knowledge_id=k.id and h.revision=k.revision
 left join public.knowledge_revisions prev on prev.knowledge_id=k.id and prev.revision=k.revision-1
 where k.org_id=%(org)s and (k.project=%(project)s or (%(shared)s and k.project is null))
+  and (%(active_only)s = false or k.status='activo')
   and k.kind not in ('contacto','dato_prueba')
 order by coalesce(k.updated_at,k.created_at) desc, k.id limit %(items)s
 """
@@ -194,8 +195,8 @@ limit %(results)s
 """
 
 
-def load_window(cur, *, org_id, project, shared=True):
-    params = dict(org=org_id, project=project, shared=shared, items=MAX_ITEMS + 1,
+def load_window(cur, *, org_id, project, shared=True, active_only=False):
+    params = dict(org=org_id, project=project, shared=shared, active_only=active_only, items=MAX_ITEMS + 1,
                   runs=MAX_RUNS, results=MAX_RESULTS + 1)
     cur.execute(_ITEMS, params)
     items = cur.fetchall()

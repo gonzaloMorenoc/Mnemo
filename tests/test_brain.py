@@ -71,3 +71,36 @@ def test_api_refuses_forged_identity_and_honors_session(monkeypatch):
     assert captured["user_id"] == "me"
     monkeypatch.setattr(drills, "dashboard", lambda **args: (_ for _ in ()).throw(drills.Unavailable()))
     assert client.get("/v2/brain", params=params).status_code == 404
+
+
+def test_a_pass_cannot_hide_missing_outdated_or_unstable_siblings():
+    names = ["ok", "absent", "old", "skipped", "flaky", "red"]
+    rows = [item(tags=["test:" + n for n in names]), item("guide", kind="runbook")]
+    results = [dict(test_name=n, run_id=n, ran_at=NOW + timedelta(hours=offset), status=status)
+               for n, offset, status in [("ok", 1, "pass"), ("red", 1, "fail"),
+                                         ("flaky", 1, "flaky"), ("skipped", 1, "skipped"),
+                                         ("old", -1, "fail")]]
+    gaps = {g["kind"]: g for g in report(rows, results)["gaps"]}
+    assert set(gaps) == {"missing", "before", "pending", "failure"}
+    assert gaps["before"]["examples"] == ["old"]
+    assert gaps["failure"]["run_id"] == "red"
+    assert gaps["pending"]["examples"] == ["flaky", "skipped"]
+    assert gaps["missing"]["examples"] == ["absent"]
+
+
+def test_outdated_failure_cannot_be_attributed_to_new_version():
+    result = dict(test_name="pay", run_id="last", ran_at=NOW, status="fail")
+    r = report([item()], [result])
+    assert [g["kind"] for g in r["gaps"]] == ["guide", "before"]
+    assert r["tests"]["fail"] == 1
+
+
+def test_draft_can_be_incomplete_but_cannot_be_submitted():
+    from src.continuity.brain_api import Record
+
+    fields = dict(drill_id=uuid4(), version=1, answers=[
+        dict(outcome="assisted", note="Por revisar", minutes=0, interventions=0)
+    ])
+    assert Record(action="save", **fields).answers[0].note == "Por revisar"
+    with pytest.raises(ValidationError):
+        Record(action="submit", **fields)

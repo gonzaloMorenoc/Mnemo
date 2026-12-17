@@ -18,6 +18,7 @@ class StrictModel(BaseModel):
 
 class Start(StrictModel):
     action: Literal["start"]
+    task_signature: str | None = Field(default=None, pattern=r"^[a-f0-9]{64}$")
 
 
 class Existing(StrictModel):
@@ -29,11 +30,16 @@ class Revert(Existing):
     action: Literal["discard", "withdraw"]
 
 
-class Answer(StrictModel):
+class DraftAnswer(StrictModel):
     outcome: Literal["independent", "assisted", "blocked"]
+    note: str = Field(max_length=800)
+    minutes: int = Field(ge=0, le=1440, strict=True)
+    interventions: int = Field(ge=0, le=100, strict=True)
+
+
+class Answer(DraftAnswer):
     note: str = Field(min_length=1, max_length=800)
     minutes: int = Field(ge=1, le=1440, strict=True)
-    interventions: int = Field(ge=0, le=100, strict=True)
 
     @model_validator(mode="after")
     def consistent(self):
@@ -46,7 +52,15 @@ class Answer(StrictModel):
 
 class Record(Existing):
     action: Literal["save", "submit"]
-    answers: list[Answer | None] = Field(min_length=1, max_length=5)
+    answers: list[DraftAnswer | None] = Field(min_length=1, max_length=5)
+
+    @model_validator(mode="after")
+    def check_submission(self):
+        if self.action == "submit":
+            for answer in self.answers:
+                if answer is not None:
+                    Answer.model_validate(answer.model_dump())
+        return self
 
 
 class Review(Existing):
