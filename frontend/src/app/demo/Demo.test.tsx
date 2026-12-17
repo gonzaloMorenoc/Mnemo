@@ -66,3 +66,55 @@ it("cambia de proyecto sin mezclar preguntas ni fuentes", () => {
   fireEvent.click(screen.getByText(/Quién mantiene/));
   expect(screen.getByText(/Fuente · Entorno/)).toBeVisible();
 });
+
+it.each(["ejecucion/W-999", "defecto/35", "defecto/0/extra", "grafo/1", "desconocido"])(
+  "detecta el enlace inválido #%s sin inventar una selección", async hash => {
+    window.history.replaceState(null, "", "/demo#" + hash);
+    render(<Demo />);
+    expect(screen.getByRole("alert")).toHaveTextContent("Enlace de demo no disponible");
+    expect(screen.queryByText("Simular ticket de reembolso")).toBeNull();
+    expect(screen.queryByRole("combobox")).toBeNull();
+    fireEvent.click(screen.getByText("Volver al proyecto"));
+    expect(await screen.findByText("Dos reembolsos.")).toBeVisible();
+  },
+);
+
+it("aísla los tickets por ejecución y proyecto hasta reiniciar", async () => {
+  window.history.replaceState(null, "", "/demo#ejecucion/W-217");
+  render(<Demo />);
+  fireEvent.click(screen.getByText("Simular ticket de reembolso"));
+  expect(screen.getByRole("status")).toHaveTextContent("W-217");
+  fireEvent.click(screen.getByRole("button", { name: /M-093/ }));
+  expect(await screen.findByText("Simular ticket de reembolso")).toBeInTheDocument();
+  expect(screen.queryByText(/Ver corrección web/)).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: /W-217/ }));
+  expect(await screen.findByRole("status")).toHaveTextContent("W-217");
+  fireEvent.click(screen.getByText("Reiniciar demo"));
+  fireEvent.click(await screen.findByText("Ver W-217"));
+  expect(await screen.findByText("Simular ticket de reembolso")).toBeInTheDocument();
+  expect(fetch).not.toHaveBeenCalled();
+});
+
+it("lleva la guía desde la entrega bloqueada hasta la corrección antes del relevo", async () => {
+  render(<Demo />);
+  fireEvent.click(screen.getByText(/Visita guiada/));
+  fireEvent.click(screen.getByText("Ver W-217"));
+  fireEvent.click(await screen.findByText(/Ver corrección web/));
+  expect(await screen.findByText("Regresión superada")).toBeInTheDocument();
+  fireEvent.click(screen.getByText("Ensayar el relevo"));
+  expect(await screen.findByRole("heading", { name: "Ensayo de relevo" })).toHaveFocus();
+  expect(fetch).not.toHaveBeenCalled();
+});
+
+it("en móvil muestra el detalle al elegir una ejecución al final del historial", async () => {
+  vi.stubGlobal("matchMedia", () => ({ matches: true }));
+  window.history.replaceState(null, "", "/demo#ejecucion/M-094");
+  render(<Demo />);
+  expect(screen.getByText("Informe incompleto")).toBeVisible();
+  const detail = screen.getByRole("region", { name: "Detalle de la ejecución" });
+  detail.scrollIntoView = vi.fn();
+  fireEvent.click(screen.getByRole("button", { name: /M-092/ }));
+  await waitFor(() => expect(detail).toHaveFocus());
+  expect(detail.scrollIntoView).toHaveBeenCalled();
+  expect(screen.queryByText("Informe incompleto")).toBeNull();
+});

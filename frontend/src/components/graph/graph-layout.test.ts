@@ -137,3 +137,14 @@ describe("Explorar el grafo", () => {
     expect(page.graph.edges[0].target).toBe("p");
   });
 });
+
+it("encuentra devolución sin tildes y conserva la diferencia entre año y ano", () => {
+  const index = indexGraph({ nodes: [
+    { type: "knowledge", id: "1", label: "Devolución del año" },
+    { type: "knowledge", id: "2", label: "Devolución manual" },
+  ], edges: [] });
+  expect(graphPage(index, " DEVOLUCION ", null, 0).total).toBe(2);
+  expect(graphPage(index, "ano", null, 0).total).toBe(0);
+  expect(graphPage(index, "del an", null, 0).total).toBe(0);
+  expect(graphPage(index, "AÑO", null, 0).total).toBe(1);
+});

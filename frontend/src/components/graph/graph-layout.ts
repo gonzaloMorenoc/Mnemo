@@ -23,12 +23,17 @@ export function indexGraph(graph: Graph) {
   return { nodes, links, ordered, edges };
 }
 
+// Admitir tildes omitidas al buscar desde teclados internacionales sin confundir ñ y n.
+function searchable(value: string) {
+  return value.toLocaleLowerCase("es").normalize("NFD").replace(/[\u0301\u0308]/g, "").normalize("NFC");
+}
+
 export function graphPage(index: ReturnType<typeof indexGraph>, filter: string, focus: string | null, page: number) {
-  const term = filter.trim().toLocaleLowerCase("es");
+  const term = searchable(filter.trim());
   const { nodes, links, ordered, edges } = index;
   const neighbors = focus ? links.get(focus) : null;
   const matches = ordered.filter(n => neighbors ? neighbors.has(n.id) :
-    term ? n.label.toLocaleLowerCase("es").includes(term) : n.type === "knowledge" || !links.get(n.id)?.size);
+    term ? searchable(n.label).includes(term) : n.type === "knowledge" || !links.get(n.id)?.size);
   // Admitir también grafos de dominios y defectos sin fichas.
   const entries = !neighbors && !term && !matches.length ? ordered : matches;
   const pages = Math.max(1, Math.ceil(entries.length / PAGE_SIZE));

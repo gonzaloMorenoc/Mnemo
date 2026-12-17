@@ -4,7 +4,9 @@ Abre `/demo` o pulsa «Explorar demo» en la portada. El recorrido guiado cubre 
 
 La tienda Bruma es ficticia. Los cambios viven en memoria y se pierden al recargar o pulsar «Reiniciar demo». La demo pública es independiente del [guion con sesión](guion.md). Las pruebas de extremo a extremo de ese guion conservan sus propios datos.
 
-El caso se define en `frontend/src/app/demo/story.ts`. Al cambiar las fichas, revisa las preguntas asociadas, los índices iniciales y las pruebas de `Demo.test.tsx`. La simulación conserva el veredicto histórico aunque el visitante cambie la clasificación de una familia.
+El caso se define en `frontend/src/app/demo/story.ts`. Al cambiar las fichas, revisa las preguntas asociadas, los índices iniciales y las pruebas de `Demo.test.tsx`. La simulación conserva el veredicto histórico aunque el visitante cambie la clasificación de una familia. Cada ticket de prueba pertenece solo a la ejecución donde se creó. La corrección de W-218 acredita el resultado de la web. En móvil la última ejecución, M-094, sigue incompleta.
+
+Los enlaces directos aceptan `#proyecto`, `#grafo`, `#defecto`, `#ejecucion` y `#relevo`. Para abrir un caso concreto se puede añadir un identificador de familia, como `#defecto/1`, o de ejecución, como `#ejecucion/M-094`. Una referencia desconocida muestra un aviso y permite volver al proyecto conservando los cambios de la visita.
 
 ## Un caso que se pueda investigar
 
@@ -34,6 +36,8 @@ Servir un conjunto de datos sintéticos versionado en una ruta pública independ
 Simular las acciones con efectos externos y explicar qué ocurriría en el producto. Las consultas de la visita guiada tendrán respuestas preparadas con sus fuentes identificadas. Mostrar de forma explícita los límites de la demo antes de una acción simulada. La creación de cuenta seguirá siendo opcional y nunca copiará la sesión de ejemplo a la nueva organización.
 
 ## Pruebas para abrirla al público
+
+Para repetir el recorrido sin credenciales, arranca la compilación de producción con `npm run build && npm run start` desde `frontend`. En otra terminal, desde ese mismo directorio, ejecuta `E2E_BASE_URL=http://localhost:3000 npm run e2e -- e2e/public-demo.spec.ts`. La prueba de escritorio bloquea y registra peticiones inesperadas durante la guía. La de móvil comprueba que se vea el detalle elegido y que el historial conserve cada ticket en su ejecución.
 
 1. Una ventana privada llega al primer caso desde la portada sin introducir datos personales.
 2. Dos visitantes pueden cambiar etiquetas o repetir el relevo de forma independiente. «Reiniciar demo» restaura exactamente el estado inicial.

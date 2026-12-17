@@ -32,6 +32,11 @@ describe("HomePage (landing)", () => {
     );
   });
 
+  it("distingue el acceso a la demo del registro", () => {
+    render(<HomePage />);
+    expect(screen.getByRole("link", { name: "Explorar demo" })).toHaveAttribute("href", "/demo");
+  });
+
   it("invita a probar: CTA «Crear cuenta» hacia el registro", () => {
     render(<HomePage />);
     expect(screen.getByRole("link", { name: /Crear cuenta/i })).toHaveAttribute("href", "/signup");

@@ -16,13 +16,13 @@ export default function HomePage() {
     <div className="mnemo-public">
       <BackendWarmup />
       <div className="mx-auto max-w-[1320px] px-5 sm:px-10 lg:px-16">
-        <header className="flex items-center justify-between border-b border-[#d9dfe9] py-5">
+        <header className="flex flex-wrap items-center justify-between gap-2 border-b border-[#d9dfe9] py-5">
           <Brand />
-          <div className="flex items-center gap-4">
-          <Link href="/signup" className="hidden text-sm font-bold text-primary sm:inline">Crear cuenta</Link>
-          <Link href="/login" className="inline-flex items-center gap-2 rounded-lg border border-[#b8c2d7] px-4 py-2 text-sm font-bold hover:bg-white">
-            Entrar <ArrowUpRight size={16} aria-hidden />
-          </Link>
+          <div className="flex items-center gap-3 sm:gap-4">
+            <Link href="/signup" className="py-2 text-[13px] font-bold text-primary sm:text-sm">Crear cuenta</Link>
+            <Link href="/login" className="inline-flex items-center gap-2 rounded-lg border border-[#b8c2d7] px-2 py-2 text-[13px] sm:px-4 sm:text-sm font-bold hover:bg-white">
+              Entrar <ArrowUpRight className="hidden sm:block" size={16} aria-hidden />
+            </Link>
           </div>
         </header>
         <main>

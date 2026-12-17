@@ -1,9 +1,9 @@
 .demo { padding: 0 max(5%, (100% - 1150px)/2); font-size: 15px; line-height: 1.65; overflow-wrap: anywhere; }
-.top, .top a, .demo nav, .guide, .demo :where(.top, nav, .guide, .hero, .columns) button { display: flex; align-items: center; gap: 12px; }
+.top, .top a, .demo nav, .guide, .demo :where(.top, nav, .guide, .hero, .columns, .questions, [role=alert]) button { display: flex; align-items: center; gap: 12px; }
 .top { padding: 22px 0; border-bottom: 1px solid #d5deed; flex-wrap: wrap; }
-.top a, .demo :where(.top, nav, .guide, .hero, .columns) button { font-size: 14px; font-weight: 700; }
-.demo :where(.top, nav, .guide, .hero, .columns) button { display: inline-flex; min-height: 40px; padding: 7px 12px; border-radius: 7px; color: var(--primary); text-align: left; }
-.demo :where(.top, nav, .guide, .hero, .columns) button:hover { background: #e6ecff; }
+.top a, .demo :where(.top, nav, .guide, .hero, .columns, .questions, [role=alert]) button { font-size: 14px; font-weight: 700; }
+.demo :where(.top, nav, .guide, .hero, .columns, .questions, [role=alert]) button { display: inline-flex; min-height: 40px; padding: 7px 12px; border-radius: 7px; color: var(--primary); text-align: left; }
+.demo :where(.top, nav, .guide, .hero, .columns, .questions, [role=alert]) button:hover { background: #e6ecff; }
 .top a:last-child { color: var(--primary); }
 .stamp, .caption, .demo main > .hero small, .columns small, .demo main > article small, .demo nav small { font: 600 11px/1.5 var(--font-mono-loaded), monospace; color: var(--primary); letter-spacing: .1em; text-transform: uppercase; }
 .stamp { margin-right: auto; border-left: 1px solid #c5d3ec; padding-left: 18px; }
@@ -35,6 +35,8 @@
 .demo article { padding: 25px; margin-bottom: 20px; }
 .demo select { display: block; padding: 9px; border: 1px solid #aebede; border-radius: 8px; width: 100%; background: white; }
 .demo footer { margin-top: 44px; padding: 18px 0 36px; border-top: 1px solid #d5deed; font-size: 13px; color: #53617b; }
+.demo [tabindex="-1"] { scroll-margin-block: 16px; }
+.demo [tabindex="-1"]:focus-visible { outline: 2px solid #4774e6; outline-offset: 4px; }
 .demo details { border-top: 1px solid #d5deed; padding-block: 14px; }
 .demo summary { font-weight: 650; color: var(--primary); }
 @media(max-width: 760px) {

@@ -67,6 +67,7 @@ export function KnowledgeGraphView({ graph, onNodeClick, onLineage, describeNote
   function choose(id: string) {
     // Al cambiar de subgrafo React Flow desmonta el botón que tenía el foco.
     status.current?.focus({ preventScroll: true });
+    if (compact) status.current?.scrollIntoView?.({ block: "nearest" });
     setPage(0);
     setSelected(id === selected ? null : id);
     if (selected !== id) onNodeClick?.(id);
@@ -104,7 +105,7 @@ export function KnowledgeGraphView({ graph, onNodeClick, onLineage, describeNote
           ? <button className="font-bold text-primary" onClick={() => onLineage(focus.id)}>Ver linaje <ArrowUpRight size={14} /></button>
           : <Link href={`/app/defects?family=${encodeURIComponent(focus.id)}`}>Ver linaje <ArrowUpRight size={14} /></Link>)}
       </> : term.trim() ? <span>{slice.total} {slice.total === 1 ? "coincidencia" : "coincidencias"}</span> :
-        <span>Elige un elemento para seguir sus conexiones. {map && "La línea discontinua indica una etiqueta compartida."}</span>}
+        <span>Elige un elemento para seguir sus conexiones. {map && edges.some(e => e.type === "tag") && "La línea discontinua indica una etiqueta compartida."}</span>}
       {slice.pages > 1 && <div className={styles.pager}>
         <button aria-label="Página anterior" disabled={!slice.current} onClick={() => setPage(slice.current - 1)}><ChevronLeft size={17} /></button>
         {slice.current + 1} / {slice.pages}

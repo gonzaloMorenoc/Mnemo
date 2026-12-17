@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useSyncExternalStore } from "react";
+import { useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import { ArrowRight, RotateCcw, ArrowUpRight } from "lucide-react";
 import Link from "next/link";
 import { Brand } from "@/components/layout/brand";
@@ -24,6 +24,19 @@ const next = ["Explorar el grafo", "Ver el defecto", "Revisar W-217", "Ensayar e
 const answers = ["Enviar otra solicitud con una clave nueva.", "Consultar el movimiento y reutilizar la clave si falta el abono.", "Devolver los 60 € del pedido original."];
 const verdict = (r: typeof runs[number]) => r.incomplete ? "sin_confirmar" : r.failures.length ? "no-apto" : "apto";
 
+const initialRun = "W-217";
+const correctedRun = "W-218";
+
+function resolveLocation(hash: string) {
+  const [path, id, ...extra] = (hash || paths[0]).split("/");
+  const section = paths.indexOf(path);
+  const familyId = id === undefined ? 0 : families.findIndex((_, i) => String(i) === id);
+  const run = runs.find(r => r.id === (id ?? initialRun));
+  const valid = !extra.length && section >= 0 && (section === 2 ? familyId >= 0
+    : section === 3 ? !!run : id === undefined);
+  return { section: valid ? section : -1, familyId, run };
+}
+
 function subscribe(update: () => void) {
   window.addEventListener("hashchange", update);
   return () => window.removeEventListener("hashchange", update);
@@ -40,24 +53,43 @@ export function Demo() {
 }
 
 function Visit({ hash, restart }: { hash: string; restart: () => void }) {
-  const [path, id] = hash.split("/");
-  const section = Math.max(0, paths.indexOf(path));
+  const { section, familyId, run } = resolveLocation(hash);
+  const main = useRef<HTMLElement>(null);
+  const detail = useRef<HTMLElement>(null);
+  const previous = useRef(hash);
+  const guideBar = useRef<HTMLDivElement>(null);
+
+  useLayoutEffect(() => {
+    if (previous.current === hash) return;
+    const before = resolveLocation(previous.current);
+    previous.current = hash;
+    if (before.section !== section) {
+      main.current?.querySelector("h1")?.focus({ preventScroll: true });
+      window.scrollTo(0, 0);
+    } else if (!guideBar.current?.contains(document.activeElement) && window.matchMedia?.("(max-width: 760px)").matches) {
+      detail.current?.focus({ preventScroll: true });
+      detail.current?.scrollIntoView?.({ block: "start" });
+    }
+  }, [hash, section]);
   const [guided, setGuided] = useState(false);
   const [project, setProject] = useState(0);
   const [labels, setLabels] = useState(families.map(f => f.category));
   const [answer, setAnswer] = useState<number>();
-  const [blocked, setBlocked] = useState(false);
+  const [tickets, setTickets] = useState<string[]>([]);
   const [receipt, setReceipt] = useState(false);
   const index = continuity(project);
-  const familyId = section === 2 && ["1","2"].includes(id) ? Number(id) : 0;
   const family = families[familyId];
-  const run = runs.find(r => r.id === id) ?? runs[1];
+  const ticket = run && tickets.includes(run.id);
+  const compare = section === 3 && run?.id !== correctedRun;
+  const guideAction = compare
+    ? run?.id === initialRun ? "Ver corrección web · W-218" : "Volver al caso · W-217"
+    : next[section];
 
   function go(step: number, item?: string) {
     const target = paths[step] + (item ? "/" + item : "");
     if (hash !== target) window.location.assign("#" + target);
     setReceipt(false);
-    if (step !== section) window.scrollTo(0, 0);
+    if (step === section && hash === target) window.scrollTo(0, 0);
   }
 
   return <div className={"mnemo-public " + s.demo}>
@@ -67,29 +99,34 @@ function Visit({ hash, restart }: { hash: string; restart: () => void }) {
       <button onClick={restart}><RotateCcw size={15} /> Reiniciar demo</button>
       <Link prefetch={false} href="/signup">Crear cuenta <ArrowUpRight size={15} /></Link>
     </header>
-    <main>
+    <main ref={main}>
       <nav aria-label="Secciones de la demo">
         {sections.map((name, i) => <button key={name} aria-current={section === i ? "page" : undefined}
           onClick={() => go(i)}><small>0{i + 1}</small>{name}</button>)}
       </nav>
-      <div className={s.guide}>
+      {section < 0 ? <article role="alert">
+        <h1 tabIndex={-1}>Enlace de demo no disponible</h1>
+        <p>Esta vista no existe en el caso de Bruma. Puedes volver al proyecto sin perder tus cambios.</p>
+        <button className={s.primary} onClick={() => go(0)}>Volver al proyecto</button>
+      </article> : <div ref={guideBar} className={s.guide}>
         {guided ? <>
-          <span><b>Paso {section + 1} de 5</b> · {guide[section]}</span>
+          <span><b>Paso {section + 1} de {sections.length}</b> · {guide[section]}</span>
           <button onClick={() => setGuided(false)}>Salir de la guía</button>
           <button className={s.primary} onClick={() => {
             if (section === 4) setGuided(false);
-            go((section + 1) % 5);
-          }}>{next[section]} <ArrowRight size={15}/></button>
+            if (compare) go(3, run?.id === initialRun ? correctedRun : initialRun);
+            else go((section + 1) % sections.length);
+          }}>{guideAction} <ArrowRight size={15}/></button>
         </> : <>
           <span>Explora a tu ritmo. Los cambios se pierden al salir o recargar.</span>
-          <button onClick={() => { setGuided(true); go(0); }}>Visita guiada · 2 min <ArrowRight size={16}/></button>
+          <button onClick={() => { setGuided(true); setAnswer(undefined); go(0); }}>Visita guiada · 2 min <ArrowRight size={16}/></button>
         </>}
-      </div>
+      </div>}
       {section === 0 && <>
         <div className={s.hero}>
           <div>
             <small>Tienda Bruma · 16 dic 2026 · 10:15</small>
-            <h1>Un pedido.<br/><em>Dos reembolsos.</em></h1>
+            <h1 tabIndex={-1}>Un pedido.<br/><em>Dos reembolsos.</em></h1>
             <p>Hoy te haces cargo de las pruebas de pagos. El banco ha abonado dos veces 24 € tras un corte de red. ¿Se puede publicar la versión web?</p>
             <button className={s.primary} onClick={() => go(1)}>Seguir la pista <ArrowRight size={16}/></button>
             <button onClick={() => go(3)}>Ver W-217</button>
@@ -109,7 +146,7 @@ function Visit({ hash, restart }: { hash: string; restart: () => void }) {
             </div>)}
           </section>
         </div>
-        <section key={project}>
+        <section key={project} className={s.questions}>
           <small className={s.caption}>Respuestas preparadas · {projects[project]}</small>
           <h2>Preguntar a la memoria</h2>
           {notes.map(n => n.project === project && <details key={n.title}>
@@ -121,7 +158,7 @@ function Visit({ hash, restart }: { hash: string; restart: () => void }) {
         </section>
       </>}
       {section === 1 && <>
-        <h1>Grafo de conocimiento</h1>
+        <h1 tabIndex={-1}>Grafo de conocimiento</h1>
         <p>Abre una ficha para leerla o elige un defecto para investigar su origen.</p>
         <KnowledgeGraphView graph={graph} onLineage={key => go(2, key)} describeNote={key => {
           const note = notes[Number(key.slice(5))];
@@ -129,7 +166,7 @@ function Visit({ hash, restart }: { hash: string; restart: () => void }) {
         }} />
       </>}
       {section === 2 && <>
-        <h1>Defect DNA</h1>
+        <h1 tabIndex={-1}>Defect DNA</h1>
         <div className={s.columns}>
           <section><h2>Familias de defectos</h2>
             {families.map((f, i) => <button key={f.title} className={s.row} aria-pressed={i === familyId}
@@ -141,47 +178,57 @@ function Visit({ hash, restart }: { hash: string; restart: () => void }) {
               </select>
             </label>
           </section>
-          <section><article><small>Decisión original · {family.test}</small>
-            <h2>{family.title}</h2><p>{family.reason || "El equipo aún no ha documentado el motivo."}</p>
-            <b>Qué hacer</b><p>{family.fix}</p>
-          </article><h2>Linaje</h2>
+          <section ref={detail} tabIndex={-1} aria-label="Detalle de la familia">
+            <article><small>Decisión original · {family.test}</small>
+              <h2>{family.title}</h2>
+              <CategoryBadge category={family.category} />
+              <p>{family.reason || "El equipo aún no ha documentado el motivo."}</p>
+              <b>Qué hacer</b><p>{family.fix}</p>
+            </article>
+            <h2>Linaje</h2>
             {runs.filter(r => r.failures.includes(familyId)).map(r => <button className={s.row} key={r.id} onClick={() => go(3, r.id)}>
               {r.id} · {projects[r.project]}<span>{r.date} ↗</span>
             </button>)}
           </section>
         </div>
       </>}
-      {section === 3 && <>
-        <h1>Autopilot</h1>
+      {section === 3 && run && <>
+        <h1 tabIndex={-1}>Autopilot</h1>
         <div className={s.columns + " " + s.execution}>
           <section><h2>Ejecuciones</h2>
             {runs.map(r => <button key={r.id} className={s.row} aria-pressed={r === run} onClick={() => go(3, r.id)}>
               <span>{r.id} · {projects[r.project]}<br/><time>{r.date}</time></span><VerdictBadge verdict={verdict(r)}/>
             </button>)}
           </section>
-          <section><article><small>{run.id} · {projects[run.project]}</small>
-            <h2>{run.incomplete ? "Informe incompleto" : run.failures.length ? "Entrega bloqueada" : "Regresión superada"}</h2>
-            <p>{run.total - run.failures.length} de {run.total} pruebas recibidas han pasado.</p>
-            {run.failures.map(i => <button className={s.row} key={i} onClick={() => go(2, String(i))}>
-              {families[i].test} ↗ <CategoryBadge category={labels[i]}/></button>)}
-            {run.incomplete ? <p>El banco dejó de responder. Faltan resultados para confirmar la entrega.</p>
-              : run.failures.length ? <>
-                <p>Dos abonos de 24 € para la misma referencia. Falta cubrir el reintento tras un corte.</p>
-                <button aria-pressed={blocked} onClick={() => setBlocked(!blocked)}>
-                  {blocked ? "Ticket simulado · Deshacer" : "Simular ticket de reembolso"}</button>
-              </> : <>
-                <p>Se reutilizó la clave de idempotencia. La nueva prueba retryAfterTimeout confirma un único abono de 24 €. La prueba del cupón también pasó.</p>
-                <button onClick={() => setReceipt(!receipt)} aria-expanded={receipt}>Ver acta de ejemplo</button>
-                {receipt && <p>W-218 · Apto · 121 pruebas superadas · Simulación sin firma ni validez externa.</p>}
-              </>}
-          </article>
-          <button className={s.primary} onClick={() => run.id === "W-218" ? go(4) : go(3, "W-218")}>
-            {run.id === "W-218" ? "Ensayar el relevo" : "Ver corrección web · W-218"} <ArrowRight size={16}/>
-          </button></section>
+          <section ref={detail} tabIndex={-1} aria-label="Detalle de la ejecución">
+            <article><small>{run.id} · {projects[run.project]} · {run.date}</small>
+              <h2>{run.incomplete ? "Informe incompleto" : run.failures.length ? "Entrega bloqueada" : "Regresión superada"}</h2>
+              <p>{run.total - run.failures.length} de {run.total} pruebas recibidas han pasado.</p>
+              {run.failures.map(i => <button className={s.row} key={i} onClick={() => go(2, String(i))}>
+                {families[i].test} ↗ <CategoryBadge category={labels[i]}/></button>)}
+              {run.incomplete ? <p>El banco dejó de responder. Faltan resultados para confirmar la entrega.</p>
+                : run.failures.length ? <>
+                  <p>Dos abonos de 24 € para la misma referencia. Falta cubrir el reintento tras un corte.</p>
+                  <button aria-pressed={ticket} onClick={() => setTickets(previous => previous.includes(run.id)
+                    ? previous.filter(id => id !== run.id) : [...previous, run.id])}>
+                    {ticket ? "Ticket simulado · Deshacer" : "Simular ticket de reembolso"}</button>
+                  {ticket && <p role="status">Incidencia de ejemplo para {run.id} · {projects[run.project]}. No se ha enviado a Jira.</p>}
+                </> : <>
+                  <p>Se reutilizó la clave de idempotencia. La nueva prueba retryAfterTimeout confirma un único abono de 24 €. La prueba del cupón también pasó.</p>
+                  <button onClick={() => setReceipt(!receipt)} aria-expanded={receipt}>Ver acta de ejemplo</button>
+                  {receipt && <p>{run.id} · Apto · {run.total} pruebas superadas · Simulación sin firma ni validez externa.</p>}
+                </>}
+            </article>
+            {run.project === 1 ? <p>La corrección de la web aún no se ha verificado en la aplicación móvil.</p>
+              : !guided && <button className={s.primary} onClick={() => run.id === correctedRun ? go(4) : go(3, correctedRun)}>
+                {run.id === correctedRun ? "Ensayar el relevo" : "Ver corrección web · W-218"} <ArrowRight size={16}/>
+              </button>}
+            {run.id === correctedRun && <button onClick={() => go(3, initialRun)}>Comparar con W-217</button>}
+          </section>
         </div>
       </>}
       {section === 4 && <>
-        <h1>Ensayo de relevo</h1>
+        <h1 tabIndex={-1}>Ensayo de relevo</h1>
         <div className={s.columns}>
           <section><small>Turno de tarde · Pagos</small>
             <h2>El banco tarda en responder. ¿Qué haces antes de repetir la devolución?</h2>
