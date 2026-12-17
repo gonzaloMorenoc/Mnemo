@@ -8,6 +8,8 @@ El orden es una recomendación. Las estimaciones son días de trabajo de una per
 
 ## 1. Estabilizar la experiencia pública
 
+**Seguimiento del 17 de diciembre** · M01 sigue pendiente de revisión externa en la PR #158. M02 está implementada en la rama `codex/plan-pruebas-publicas` con 17 pruebas de Chromium superadas en local. Falta confirmar la [ejecución automática](../../.github/workflows/frontend-ci.yml) en GitHub Actions. [Cómo repetir las pruebas](../demo/acceso-publico.md#pruebas-para-abrirla-al-público).
+
 | ID | Tarea | Criterio de aceptación | Esfuerzo |
 |---|---|---|---|
 | M01 | Cerrar la [PR #158](https://github.com/gonzaloMorenoc/Mnemo/pull/158) | Obtener la revisión requerida, integrar la corrección y comprobar CI en main. Probar enlace directo, recarga y Atrás en los tres sectores. Si ya está fusionada, registrar el resultado y cerrar. | 0,5 d |

@@ -45,7 +45,9 @@ Simular las acciones con efectos externos y explicar qué ocurriría en el produ
 
 ## Pruebas para abrirla al público
 
-Para repetir el recorrido sin credenciales, arranca la compilación de producción con `npm run build && npm run start` desde `frontend`. En otra terminal, desde ese mismo directorio, ejecuta `E2E_BASE_URL=http://localhost:3000 npm run e2e -- e2e/public-demo.spec.ts`. La prueba de escritorio bloquea y registra peticiones inesperadas durante la guía. La de móvil comprueba que se vea el detalle elegido y que el historial conserve cada ticket en su ejecución.
+Desde `frontend`, instala Chromium con `npx playwright install chromium` y ejecuta `npm run build && npm run e2e:public`. Playwright levanta la compilación local en el puerto 3217 y la detiene al terminar. Este comando selecciona solo las pruebas públicas e ignora cualquier URL de producción. En GitHub Actions las trazas y capturas de fallos se conservan siete días.
+
+La suite recorre los dos enlaces de cada sector en escritorio y móvil. Al abrir directamente la demo bloquea peticiones inesperadas, comprueba los enlaces compartidos y verifica el historial, el relevo y el reinicio.
 
 1. Una ventana privada llega al primer caso desde la portada sin introducir datos personales.
 2. Dos visitantes pueden cambiar etiquetas o repetir el relevo de forma independiente. «Reiniciar demo» restaura exactamente el estado inicial.

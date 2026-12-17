@@ -53,3 +53,21 @@ jobs:
       - name: Build
         timeout-minutes: 10
         run: npm run build
+
+      - name: Instalar Chromium
+        run: npx playwright install --with-deps chromium
+
+      - name: Probar portada y demo sobre la compilación local
+        id: public_demo
+        timeout-minutes: 7
+        run: npm run e2e:public
+
+      - name: Guardar trazas y capturas de la demo
+        if: failure() && steps.public_demo.outcome == 'failure'
+        uses: actions/upload-artifact@v4
+        with:
+          name: public-demo-${{ github.run_attempt }}
+          path: |
+            frontend/test-results/
+            frontend/playwright-report/
+          retention-days: 7
