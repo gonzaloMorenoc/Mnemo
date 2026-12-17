@@ -68,12 +68,19 @@ class Review(Existing):
     feedback: str = Field(min_length=1, max_length=800)
 
 
-class Resolve(StrictModel):
-    action: Literal["resolve"]
+class Blocker(StrictModel):
     drill_id: UUID
     task_index: int = Field(ge=0, le=4, strict=True)
     item_id: UUID
     revision: int = Field(ge=1, strict=True)
+
+
+class Resolve(Blocker):
+    action: Literal["resolve"]
+
+
+class Repeat(Blocker):
+    action: Literal["repeat"]
 
 
 def _execute(fn, **params):
@@ -96,7 +103,7 @@ def brain(org_id: UUID, project: str = Query(min_length=1, max_length=300),
 
 
 @router.post("/drills")
-def record(command: Annotated[Start | Revert | Record | Review | Resolve, Body(discriminator="action")],
+def record(command: Annotated[Start | Revert | Record | Review | Resolve | Repeat, Body(discriminator="action")],
            org_id: UUID, project: str = Query(min_length=1, max_length=300),
            user: AuthenticatedUser = Depends(get_current_user)):
     _execute(drills.change, org_id=str(org_id), project=project, user_id=user.user_id, command=command)

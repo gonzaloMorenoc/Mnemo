@@ -135,7 +135,7 @@ function Gaps(context: Context) {
 
 export function Overview({ onDrill, ...context }: Context & { onDrill: () => void }) {
   const { data } = context;
-  const last = data.drills.find(d => d.metrics);
+  const last = data.drills.find(d => d.metrics && !d.tasks[0]?.solution);
   const current = data.drills.find(d => d.mine && d.state !== "validated");
   return (
     <div className={styles.overview}>

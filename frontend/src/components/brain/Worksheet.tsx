@@ -65,7 +65,7 @@ export function Worksheet({ drill, scope }: { drill: Drill; scope: Scope }) {
   return <section>
     <div className={styles.sectionHeader}>
       <div>
-        <h2 className={styles.heading}>Mi ensayo</h2>
+        <h2 className={styles.heading}>{drill.tasks[0]?.solution ? "Repetición de una tarea" : "Mi ensayo"}</h2>
         <p className={styles.hint}>{done} de {answers.length} tareas registradas · {edits ? "Cambios sin guardar" : "Borrador guardado"}</p>
       </div>
       <div className={styles.actions}>

@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import BrainPage from "@/app/app/brain/page";
 
@@ -150,4 +150,42 @@ it("filtra las alertas priorizadas y abre la ejecución del primer ejemplo", asy
   fireEvent.click(screen.getByRole("button", { name: /refundA/ }));
   expect(screen.getByText(/refundB y 2 más/)).toBeInTheDocument();
   expect(screen.getByRole("link", { name: /Ver ejecución del primer ejemplo/ })).toHaveAttribute("href", "/app/autopilot?run=r%261");
+});
+
+it("inicia la repetición con el bloqueo y la revisión, sin reenviar la tarea", async () => {
+  const key = { drill_id: "original", task_index: 2, item_id: "ficha", revision: 3 };
+  const fetcher = setup({ ...data, repeat_options: [{ ...key, task, title: "Procedimiento" }] });
+  fireEvent.click(await screen.findByRole("button", { name: /^Relevo/ }));
+  fireEvent.click(screen.getByRole("button", { name: "Repetir tarea" }));
+  await waitFor(() => expect(fetcher).toHaveBeenCalledWith(
+    "/api/v2/brain/drills?org_id=org&project=pagos+%26+env%C3%ADos",
+    expect.objectContaining({ method: "POST", body: JSON.stringify({ action: "repeat", ...key }) })));
+});
+
+it.each([[0, 0, "Sin datos"], [2, 0, "0 de 2 · 0 %"], [3, 2, "2 de 3 · 67 %"]] as const)(
+  "separa las tareas repetidas de las recuperadas con %i comparaciones y %i éxitos",
+  async (compared, recovered, label) => {
+    setup({ ...data, role: "admin", recovery: { total: 10, changed: 1, compared, recovered, items: [] } });
+    fireEvent.click(await screen.findByRole("button", { name: /^Relevo/ }));
+    const report = within(screen.getByRole("region", { name: "¿Funcionó la solución?" }));
+    expect(report.getByText(label)).toBeVisible();
+    expect(screen.getByText(compared + " de 10")).toBeVisible();
+    expect(screen.queryByText("Repetir tarea")).toBeNull();
+  });
+
+it("contrasta los tiempos y advierte si la solución ya no está vigente", async () => {
+  const pair = {
+    drill_id: "d", task_index: 0, task, status: "compared", current: false,
+    original_date: "2026-12-01T10:00:00Z", repeat_date: "2026-12-03T10:00:00Z",
+    original: { outcome: "blocked", minutes: 17, interventions: 2 },
+    result: { outcome: "independent", minutes: 5, interventions: 0 },
+    solution: { item_id: "guide", revision: 2 },
+  };
+  setup({ ...data, role: "owner", recovery: { total: 1, compared: 1, recovered: 1, changed: 0, items: [pair] } });
+  fireEvent.click(await screen.findByRole("button", { name: /^Relevo/ }));
+  const report = within(screen.getByRole("region", { name: "¿Funcionó la solución?" }));
+  fireEvent.click(report.getByText(/Comparación validada/));
+  expect(report.getByText(/17 min · 2 intervenciones/)).toBeVisible();
+  expect(report.getByText(/5 min · 0 intervenciones/)).toBeVisible();
+  expect(report.getByText(/La solución cambió/)).toBeVisible();
 });

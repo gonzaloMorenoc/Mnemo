@@ -1,6 +1,7 @@
 """Ensayos privados del participante, revisados por otra persona de la organización."""
 from psycopg.types.json import Jsonb
 
+from src.continuity import repeats
 from src.continuity.brain import snapshot
 from src.db.pool import get_pool
 
@@ -45,7 +46,7 @@ def dashboard(*, org_id, project, user_id):
         # y el historial tienen límites independientes para no ocultar el ensayo propio.
         cur.execute("""
             with visible as (
-                select d.id, d.version, d.state, d.tasks, d.answers, d.feedback, d.started_at,
+                select d.id, d.comparable, d.version, d.state, d.tasks, d.answers, d.feedback, d.started_at,
                        d.submitted_at, d.reviewed_at, d.participant=%(user)s as mine,
                        coalesce(nullif(p.display_name,''), left(d.participant::text,8)) as participant,
                        coalesce(nullif(r.display_name,''), left(d.reviewer::text,8)) as reviewer
@@ -54,13 +55,20 @@ def dashboard(*, org_id, project, user_id):
                 left join public.profiles r on r.user_id=d.reviewer
                 where d.org_id=%(org)s and d.project=%(project)s
                   and (d.participant=%(user)s or (%(admin)s and d.state<>'draft'))
+                  and not exists (select 1 from public.handover_drills orig
+                                  where orig.id=d.repeat_of and orig.participant=%(user)s
+                                    and d.state='submitted')
             )
             , queue as (
             (select * from visible where mine and state<>'validated')
             union all
             (select * from visible where not mine and state='submitted' order by submitted_at, id limit 10)
             union all
-            (select * from visible where state='validated' order by reviewed_at desc, id limit 10)
+            (select * from visible where state='validated' and not (tasks->0 ? 'solution')
+             order by reviewed_at desc, id limit 10)
+            union all
+            (select * from visible where state='validated' and tasks->0 ? 'solution'
+             order by reviewed_at desc, id limit 10)
             )
             select * from queue order by reviewed_at desc nulls first, submitted_at, id
         """, scope)
@@ -86,10 +94,12 @@ def dashboard(*, org_id, project, user_id):
               where org_id=%(org)s and role in ('owner','admin') and user_id<>%(user)s) as available,
               (select count(*) from public.handover_drills
                where org_id=%(org)s and project=%(project)s and state='submitted'
-                 and participant<>%(user)s and %(admin)s) as pending
+                 and participant<>%(user)s and %(admin)s
+                 and not exists (select 1 from public.handover_drills orig
+                                 where orig.id=handover_drills.repeat_of and orig.participant=%(user)s)) as pending
         """, scope)
         queue = cur.fetchone()
-        return {**report, "role": role, "drills": drills, "blockers": blockers,
+        return {**report, **repeats.panel(cur, scope, role), "role": role, "drills": drills, "blockers": blockers,
                 "reviewer_available": queue["available"], "pending_count": queue["pending"],
                 "blocker_count": blockers[0]["total"] if blockers else 0}
 
@@ -116,6 +126,14 @@ def change(*, org_id, project, user_id, command):
         action = command.action
         if role not in {"member", *ADMINS} or (action in ("validate", "return", "resolve") and role not in ADMINS):
             raise PermissionError
+        if action == "repeat":
+            # Los responsables pueden consultar el historial original, por lo
+            # que el ensayo ciego corresponde a un miembro sin ese acceso.
+            if role != "member":
+                raise PermissionError
+            if not repeats.start(cur, org_id, project, user_id, command):
+                raise Conflict("La tarea ya no está disponible o tienes un ensayo abierto. Actualiza el panel.")
+            return
         if action == "start":
             preview = snapshot(cur, org_id=org_id, project=project, user_id=user_id)
             if command.task_signature and preview["task_signature"] != command.task_signature:
@@ -132,9 +150,11 @@ def change(*, org_id, project, user_id, command):
             return
 
         cur.execute("""
-            select id, participant=%s as mine, state, version, tasks, answers
+            select id, participant=%s as mine, state, version, tasks, answers, repeat_of, repeat_index,
+                   exists (select 1 from public.handover_drills orig
+                           where orig.id=handover_drills.repeat_of and orig.participant=%s) as original_author
             from public.handover_drills where id=%s and org_id=%s and project=%s for update
-        """, (user_id, command.drill_id, org_id, project))
+        """, (user_id, user_id, command.drill_id, org_id, project))
         drill = cur.fetchone()
         if not drill or (not drill["mine"] and (role not in ADMINS or drill["state"] == "draft")):
             raise Unavailable
@@ -164,13 +184,16 @@ def change(*, org_id, project, user_id, command):
             """, (Jsonb(answers), action == "submit", action == "submit", drill["id"]))
             return
 
-        if drill["mine"] or role not in ADMINS or drill["state"] != "submitted":
+        if drill["mine"] or drill["original_author"] or role not in ADMINS or drill["state"] != "submitted":
             raise PermissionError
         validated = action == "validate"
+        comparable = None
+        if validated and "solution" in drill["tasks"][0]:
+            comparable = repeats.current(cur, drill, org_id, project)
         cur.execute("""
             update public.handover_drills set state=%s, version=version+1,
-                reviewed_at=now(), reviewer=%s, feedback=%s where id=%s
-        """, ("validated" if validated else "draft", user_id, command.feedback, drill["id"]))
+                reviewed_at=now(), reviewer=%s, feedback=%s, comparable=%s where id=%s
+        """, ("validated" if validated else "draft", user_id, command.feedback, comparable, drill["id"]))
         if validated:
             for i, answer in enumerate(drill["answers"]):
                 if answer["outcome"] == "blocked":

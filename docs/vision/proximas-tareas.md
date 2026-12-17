@@ -19,6 +19,8 @@ El orden es una recomendación. Las estimaciones son días de trabajo de una per
 
 ## 2. Demostrar que la memoria resuelve bloqueos
 
+**Seguimiento del 17 de diciembre** · M07 y M08 implementadas y verificadas en local. Antes de usarlas en un entorno compartido, aplicar la migración `042_handover_repeats.sql` y desplegar el backend y el frontend. Falta validar con participantes reales en M05. [Guía de la repetición](../functional/project-brain.md#comprobar-si-la-solución-funciona).
+
 Partir del [flujo actual de Project Brain](../functional/project-brain.md). Ya existen ensayos, validación independiente y fichas que resuelven bloqueos. Conservar su historial.
 
 | ID | Tarea | Criterio de aceptación | Esfuerzo |

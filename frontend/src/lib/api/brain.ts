@@ -1,14 +1,27 @@
 import { apiRequest } from "./client";
 import type { ContinuityResponse, KnowledgeReference } from "./types";
 
-export type Task = { prompt: string; item_id?: string; revision?: number; run_id?: string };
+type Solution = { item_id: string; revision: number };
+type BlockerKey = Solution & { drill_id: string; task_index: number };
+export type Task = { solution?: Solution; prompt: string; item_id?: string; revision?: number; run_id?: string };
 export type Answer = {
   outcome: "independent" | "assisted" | "blocked";
   note: string;
   minutes: number;
   interventions: number;
 };
+export type Recovery = {
+  total: number; compared: number; recovered: number; changed: number;
+  items: {
+    drill_id: string; task_index: number; task: Task;
+    original: Omit<Answer, "note">; result: Omit<Answer, "note"> | null;
+    original_date: string; repeat_date: string | null;
+    solution: Solution | null; current: boolean | null;
+    status: "compared" | "changed" | "pending" | "open" | "ready";
+  }[];
+};
 export type Drill = {
+  comparable?: boolean | null;
   id: string;
   version: number;
   state: "draft" | "submitted" | "validated";
@@ -41,6 +54,8 @@ export type Brain = {
   sources: KnowledgeReference[];
   tasks: Task[];
   drills: Drill[];
+  repeat_options?: (BlockerKey & { task: Task; title: string })[];
+  recovery?: Recovery;
   blocker_count: number;
   blockers: { drill_id: string; task_index: number; task: Task; note: string }[];
 };
@@ -50,7 +65,7 @@ export type Command =
   | (Existing & { action: "save" | "submit"; answers: (Answer | null)[] })
   | (Existing & { action: "return" | "validate"; feedback: string })
   | (Existing & { action: "discard" | "withdraw" })
-  | { action: "resolve"; drill_id: string; task_index: number; item_id: string; revision: number };
+  | (BlockerKey & { action: "resolve" | "repeat" });
 
 export function brainApi(token: string, orgId: string, project: string) {
   const params = new URLSearchParams({ org_id: orgId, project });

@@ -35,7 +35,7 @@ function Board({ orgId, project, token, userId }: { orgId: string; project: stri
     onSuccess: async (_, cmd) => {
       toast.success(({ start: "Ensayo iniciado", save: "Borrador guardado", submit: "Enviado a revisión",
         discard: "Borrador descartado", withdraw: "Ensayo retirado", validate: "Ensayo validado", return: "Cambios solicitados",
-        resolve: "Bloqueo cerrado" })[cmd.action]);
+        resolve: "Solución vinculada", repeat: "Repetición iniciada" })[cmd.action]);
       if (cmd.action === "save" || cmd.action === "discard" || cmd.action === "submit") {
         cache.removeQueries({ queryKey: draftKey(orgId, userId, cmd.drill_id), exact: true });
       }

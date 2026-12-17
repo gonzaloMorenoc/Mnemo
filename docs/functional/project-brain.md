@@ -23,6 +23,14 @@ Puedes enviarlo cuando todas las tareas tengan respuesta y retirarlo mientras si
 
 Al validar, cada tarea bloqueada abre un asunto pendiente. Documenta la solución, actualiza el panel y pide a un administrador o propietario que vincule la ficha. El panel muestra los veinte bloqueos abiertos más antiguos del ámbito visible. Si la ficha cambia de revisión, se borra, queda obsoleta, pasa a ser privada o sale del proyecto, el bloqueo vuelve a aparecer. Repite el ensayo con otro QA para comprobar si la solución funciona.
 
+## Comprobar si la solución funciona
+
+Prepara tres cuentas. El primer QA registra un bloqueo y una persona responsable valida el ensayo y vincula la solución. Otra persona con rol `member` entra en Relevo sin un ensayo activo, elige **Repetir tarea** y consulta la ficha. Solo recibe el enunciado y las referencias. Los administradores pueden consultar el historial del proyecto, por lo que su papel en este recorrido es revisar. La validación exige un administrador o propietario distinto de ambos participantes.
+
+El panel ofrece las 20 tareas disponibles más antiguas. Cada bloqueo admite una repetición en curso. El participante puede descartarla mientras esté en borrador. Si la solución cambia antes de validar, el resultado queda como no comparable. Vincula la nueva revisión y vuelve a probar. Si cambia después, la comparación permanece en el historial con un aviso.
+
+En **¿Funcionó la solución?**, el primer indicador mide las tareas resueltas sin ayuda sobre las primeras repeticiones comparables validadas. El segundo muestra cuántos bloqueos originales llegaron a esa comparación. Un segundo bloqueo sigue requiriendo atención, pero no incrementa el total de tareas originales. El detalle muestra hasta 20 pares. Los recuentos incluyen todo el proyecto. El historial conserva por separado hasta diez ensayos ordinarios y diez repeticiones. La última repetición no reemplaza la autonomía del último ensayo ordinario en Resumen.
+
 ## Interpretar los indicadores
 
 - **Continuidad** conserva el índice del acta de traspaso. Mide documentación, incluidas cantidades agregadas de fichas de oficio. Con menos de dos dimensiones medibles aparece «Sin datos».

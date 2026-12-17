@@ -104,3 +104,13 @@ def test_draft_can_be_incomplete_but_cannot_be_submitted():
     assert Record(action="save", **fields).answers[0].note == "Por revisar"
     with pytest.raises(ValidationError):
         Record(action="submit", **fields)
+
+
+def test_repeat_rejects_client_supplied_task_and_identity():
+    from src.continuity.brain_api import Repeat
+
+    fields = dict(action="repeat", drill_id=uuid4(), task_index=0, item_id=uuid4(), revision=2)
+    assert Repeat(**fields).revision == 2
+    for extra in (dict(participant=uuid4()), dict(tasks=[]), dict(answers=[]), dict(comparable=True)):
+        with pytest.raises(ValidationError):
+            Repeat(**fields, **extra)

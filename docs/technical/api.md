@@ -228,7 +228,7 @@ El gate publica `failure` para `no-apto` y `sin_confirmar`, `neutral` para `apto
 
 ## Project Brain y ensayos de relevo
 
-Requiere la migración `041_handover_drills.sql`. Ambas rutas reciben `org_id` (UUID) y `project` (clave de un proyecto activo, hasta 300 caracteres) en la consulta. La sesión identifica a la persona. Las escrituras se registran en PostgreSQL y el cliente vuelve a consultar el panel.
+Requiere las migraciones `041_handover_drills.sql` y `042_handover_repeats.sql`. Ambas rutas reciben `org_id` (UUID) y `project` (clave de un proyecto activo, hasta 300 caracteres) en la consulta. La sesión identifica a la persona. Las escrituras se registran en PostgreSQL y el cliente vuelve a consultar el panel.
 
 | Método | Ruta | Respuesta | Auth |
 |---|---|---|---|
@@ -246,6 +246,9 @@ El cuerpo JSON usa el discriminador `action`. Un usuario con rol `viewer` solo t
 | `discard` o `withdraw` | El participante elimina su borrador o recupera como borrador un ensayo que sigue pendiente de revisión. |
 | `validate` o `return` | Otro owner/admin revisa el envío con `feedback` de 1–800 caracteres. Validar cierra el ensayo y crea un bloqueo por cada tarea bloqueada. Devolver permite editar y reenviar. |
 | `resolve` | Owner/admin envía `drill_id`, `task_index` (desde cero), `item_id` y `revision` de la ficha activa del proyecto que documenta la solución. El cierre se verifica contra esa revisión y un bloqueo todavía abierto. El bloqueo se reabre si la revisión cambia o la ficha deja de ser válida. |
+| `repeat` | Un miembro distinto del autor envía las mismas cuatro referencias que en `resolve`. El servidor reconstruye una única tarea con `solution` y conserva la revisión. Solo puede revisar un owner/admin ajeno a ambos participantes. |
+
+El panel ofrece `repeat_options` a miembros y `recovery` a responsables. El informe agrupa por bloqueo original y devuelve `total`, `compared`, `recovered`, `changed` y hasta 20 pares sin notas. Los estados son `open`, `ready`, `pending`, `changed` y `compared`. La validación conserva `comparable` según la vigencia de la solución en ese momento. `current` indica si sigue vigente hoy.
 
 Errores específicos de estas rutas incluyen 403 por rol o transición prohibida, 404 por recurso fuera de alcance, 409 por conflicto de versión o estado, 422 por formato y 502 ante un fallo de PostgreSQL. [Procedimiento, visibilidad y límites](../functional/project-brain.md).
 

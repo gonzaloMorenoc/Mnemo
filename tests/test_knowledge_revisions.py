@@ -285,3 +285,83 @@ def test_project_drill_review_and_blocker_lifecycle(org):
     finally:
         with psycopg.connect(DBURL) as conn:
             conn.execute("delete from auth.users where id=%s", (other_id,))
+
+
+@pytest.mark.parametrize("outcome", ["independent", "assisted", "blocked"])
+def test_drill_repeat_evidence(org, outcome):
+    from src.continuity.drills import dashboard, change, Conflict
+    from src.continuity.brain_api import Start, Review, Record, Resolve, Repeat
+
+    repo = QaKnowledgeRepository(DBURL, Mock())
+    repo.embedder.embed.return_value = [1.0] + [0.0] * 383
+    source = repo.create_item(**org, kind="runbook", title="Preparar cobros", project="A")
+    second = str(uuid.uuid4())
+    reviewer = str(uuid.uuid4())
+    first = dict(**org, project="A")
+    qa = dict(first, user_id=second)
+    admin = dict(first, user_id=reviewer)
+    with psycopg.connect(DBURL) as conn:
+        for actor, role in [(second, "member"), (reviewer, "admin")]:
+            conn.execute("insert into auth.users(id,email,role,aud,created_at,updated_at)"
+                         " values (%s,%s,'authenticated','authenticated',now(),now())",
+                         (actor, f"qa-{actor}@test.internal"))
+            conn.execute("insert into public.memberships(org_id,user_id,role) values (%s,%s,%s)",
+                         (org["org_id"], actor, role))
+    try:
+        def submit(actor, answer):
+            drill = next(d for d in dashboard(**actor)["drills"] if d["mine"] and d["state"] == "draft")
+            assert not drill["answers"]
+            change(**actor, command=Record(drill_id=drill["id"], version=1, action="submit", answers=[answer]))
+            return Review(action="validate", drill_id=drill["id"], version=2, feedback="Comprobado")
+
+        change(**first, command=Start(action="start"))
+        original = dict(outcome="blocked", minutes=17, interventions=2, note="Notas del primer QA")
+        review = submit(first, original)
+        change(**admin, command=review)
+        key = dict(drill_id=review.drill_id, task_index=0, item_id=source["id"], revision=1)
+        repeat = Repeat(action="repeat", **key)
+        with pytest.raises(Conflict):
+            change(**qa, command=repeat)
+        change(**admin, command=Resolve(action="resolve", **key))
+        assert not dashboard(**first)["recovery"]["compared"]
+        options = dashboard(**qa)["repeat_options"]
+        assert len(options) == 1 and "note" not in repr(options)
+        with pytest.raises(PermissionError):
+            change(**first, command=repeat)
+        change(**qa, command=repeat)
+        assert "Notas del primer QA" not in repr(dashboard(**qa))
+        assert dashboard(**admin)["recovery"]["items"][0]["status"] == "pending"
+        with pytest.raises(Conflict):
+            change(**qa, command=repeat)
+        answer = dict(outcome=outcome, minutes=5, interventions=int(outcome != "independent"), note="Prueba")
+        if outcome == "independent":
+            repo.update_item(**org, item_id=source["id"], fields={"approach": "Cambió la guía"})
+            change(**admin, command=submit(qa, answer))
+            report = dashboard(**admin)["recovery"]
+            assert report["changed"] == 1 and report["compared"] == 0
+            key["revision"] = 2
+            change(**admin, command=Resolve(action="resolve", **key))
+            with pytest.raises(Conflict):
+                change(**qa, command=repeat)
+            repeat = Repeat(action="repeat", **key)
+            change(**qa, command=repeat)
+        check = submit(qa, answer)
+        assert dashboard(**first)["pending_count"] == 0
+        with pytest.raises(PermissionError):
+            change(**first, command=check)
+        change(**admin, command=check)
+        report = dashboard(**admin)["recovery"]
+        assert report["total"] == report["compared"] == 1
+        assert report["recovered"] == int(outcome == "independent")
+        pair, = report["items"]
+        assert pair["original"]["minutes"] == 17 and pair["result"]["minutes"] == 5
+        assert pair["current"] and pair["solution"]["revision"] == key["revision"]
+        assert "note" not in pair["original"] and "note" not in pair["result"]
+        with pytest.raises(Conflict):
+            change(**qa, command=repeat)
+        repo.delete_item(**org, item_id=source["id"])
+        report = dashboard(**admin)["recovery"]
+        assert not report["items"][0]["current"] and report["compared"] == 1
+    finally:
+        with psycopg.connect(DBURL) as conn:
+            conn.execute("delete from auth.users where id in (%s,%s)", (second, reviewer))
