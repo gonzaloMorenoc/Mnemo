@@ -374,6 +374,8 @@ describe("GraphPage — degradación ante errores de query", () => {
     await waitFor(() => {
       expect(toast.error).toHaveBeenCalledWith("Error al cargar los gaps");
     });
+    expect(screen.getByRole("alert")).toHaveTextContent("No se pudo comprobar la cobertura");
+    expect(screen.queryByText(/No se detectaron gaps/)).toBeNull();
 
     expect(screen.getByText("Grafo de conocimiento")).toBeInTheDocument();
   });

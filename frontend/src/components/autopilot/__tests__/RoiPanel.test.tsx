@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen } from "@testing-library/react";
+import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("@/components/providers/auth-provider", () => ({ useAuth: () => ({ accessToken: "tok" }) }));
@@ -9,7 +9,7 @@ vi.mock("@/lib/api/endpoints", () => ({ getTriageVerdicts: vi.fn() }));
 import { getTriageVerdicts } from "@/lib/api/endpoints";
 import { RoiPanel } from "@/components/autopilot/RoiPanel";
 
-afterEach(() => vi.clearAllMocks());
+afterEach(() => { vi.clearAllMocks(); cleanup(); });
 function renderWithClient(ui: React.ReactNode) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(<QueryClientProvider client={client}>{ui}</QueryClientProvider>);
@@ -38,4 +38,11 @@ describe("RoiPanel", () => {
     renderWithClient(<RoiPanel runId="r1" />);
     expect(await screen.findByText(/0\.0\s*h/)).toBeInTheDocument();
   });
+});
+
+it("un error de triaje no equivale a cero horas", async () => {
+  vi.mocked(getTriageVerdicts).mockRejectedValueOnce(new Error("offline"));
+  const view = renderWithClient(<RoiPanel runId="sin-datos" />);
+  expect(await view.findByRole("alert")).toHaveTextContent("No se pudo estimar el ahorro");
+  expect(view.container.textContent).not.toContain("0.0 h");
 });

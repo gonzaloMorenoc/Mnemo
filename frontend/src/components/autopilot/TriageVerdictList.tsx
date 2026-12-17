@@ -30,9 +30,9 @@ function familyOf(v: { evidence_bundle?: Record<string, unknown> | null }): stri
 }
 
 export function TriageVerdictList({ runId }: { runId: string }) {
-  const { accessToken } = useAuth();
+  const { accessToken, user } = useAuth();
   const query = useQuery({
-    queryKey: ["triage", runId],
+    queryKey: ["triage", runId, user?.id],
     queryFn: () => getTriageVerdicts(accessToken!, runId),
     enabled: Boolean(accessToken && runId),
   });
@@ -44,10 +44,9 @@ export function TriageVerdictList({ runId }: { runId: string }) {
   return (
     <Card className="space-y-3 p-5">
       <div className="flex items-center gap-2">
-        <h2 className="text-sm font-medium text-zinc-700">Veredictos de triaje</h2>
+        <h2 className="text-base font-semibold">Veredictos de triaje</h2>
         <InfoTooltip term="triaje" />
       </div>
-      <p className="text-xs text-zinc-500">Paso 1 — qué dice el motor de cada fallo.</p>
       {/* Leyenda de colores (paleta única de category-badge: el color ES información) */}
       <div className="flex flex-wrap gap-2 text-xs">
         {Object.keys(CATEGORY_STYLE).map((cat) => (
@@ -59,23 +58,23 @@ export function TriageVerdictList({ runId }: { runId: string }) {
       {verdicts.length === 0 ? (
         <p className="text-sm text-zinc-500">Sin veredictos para este run.</p>
       ) : (
-        <ul className="space-y-2">
+        <ul className="divide-y border-t">
           {verdicts.map((v) => (
-            <li key={v.id} className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-sm">
-              <span className="min-w-0 flex-1">
-                <span className="block truncate font-mono text-xs font-medium text-zinc-800">
+            <li key={v.id} className="flex flex-wrap items-center justify-between gap-x-5 gap-y-2 py-4 text-sm">
+              <span className="min-w-0 flex-1 basis-64">
+                <span className="block font-mono text-[13px] font-semibold text-zinc-800">
                   {v.test_name || `fallo ${v.failure_id.slice(0, 8)}`}
                 </span>
                 {v.message && (
-                  <span className="block truncate text-xs text-zinc-500" title={v.message}>
+                  <span className="mt-1 block max-h-36 overflow-auto text-sm text-slate-600" title={v.message}>
                     {v.message}
                   </span>
                 )}
               </span>
-              <span className="flex flex-wrap items-center gap-2">
+              <span className="flex flex-1 basis-64 flex-wrap items-center gap-2">
                 <CategoryBadge category={v.category} />
                 <span className="text-zinc-500">confianza {(v.confidence * 100).toFixed(0)}%</span>
-                <span className="text-zinc-500" title={v.rule_applied}>
+                <span className="w-full text-slate-600" title={v.rule_applied}>
                   {RULE_LABEL[v.rule_applied] ?? v.rule_applied}
                 </span>
                 {v.rule_applied === "R0_prior_contradicted" && (

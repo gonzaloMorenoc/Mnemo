@@ -4,31 +4,27 @@ import { useQuery } from "@tanstack/react-query";
 
 import { useAuth } from "@/components/providers/auth-provider";
 import { getTriageVerdicts } from "@/lib/api/endpoints";
-import { Card } from "@/components/ui/card";
 
 const MIN_POR_FALLO = 15;
 
 export function RoiPanel({ runId }: { runId: string }) {
-  const { accessToken } = useAuth();
+  const { accessToken, user } = useAuth();
   const query = useQuery({
-    queryKey: ["triage", runId],
+    queryKey: ["triage", runId, user?.id],
     queryFn: () => getTriageVerdicts(accessToken!, runId),
     enabled: Boolean(accessToken && runId),
     retry: false,
   });
-  const verdicts = query.data ?? [];
-  const autoTriados = verdicts.filter((v) => !v.requires_approval && v.category !== "unknown").length;
+  if (query.isPending) return <p role="status" className="p-5">Calculando el ahorro…</p>;
+  if (query.isError) return <p role="alert" className="p-5 text-sm">No se pudo estimar el ahorro.</p>;
+  const autoTriados = query.data.filter(v => !v.requires_approval && v.category !== "unknown").length;
   const horas = ((autoTriados * MIN_POR_FALLO) / 60).toFixed(1);
   return (
-    <Card className="space-y-2 p-5">
-      <h2 className="text-sm font-medium text-zinc-700">Retorno (ROI)</h2>
-      <div className="flex gap-6 text-sm text-zinc-600">
-        <span><strong className="text-zinc-900">{autoTriados}</strong> fallos clasificados sin intervención</span>
-        <span><strong className="text-zinc-900">{horas} h</strong> ahorradas</span>
-      </div>
-      <p className="text-xs text-zinc-500">
-        Supuesto: 15 min de triaje manual evitados por cada fallo clasificado automáticamente.
-      </p>
-    </Card>
+    <section className="space-y-3 border-l-2 border-[#b8cafa] px-5 py-3">
+      <h2 className="font-mono text-[11px] font-semibold uppercase tracking-[.13em] text-primary">Ahorro estimado</h2>
+      <p className="font-display text-5xl font-semibold leading-none tracking-tight">{horas} h</p>
+      <p className="text-sm">{autoTriados} {autoTriados === 1 ? "fallo clasificado" : "fallos clasificados"} sin intervención</p>
+      <p className="text-xs leading-5 text-slate-600">Estimación de {MIN_POR_FALLO} min de triaje manual por fallo clasificado automáticamente.</p>
+    </section>
   );
 }

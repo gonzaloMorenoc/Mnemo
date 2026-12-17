@@ -72,6 +72,7 @@ class DefectFamilyResponse(BaseModel):
 
 class FailureRef(BaseModel):
     id: str
+    run_id: Optional[str] = None
     test_name: str
     error_type: Optional[str] = None
     project: str

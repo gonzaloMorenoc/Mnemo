@@ -33,7 +33,7 @@ def test_list_runs_passes_filters():
                                                   "limit": 10, "offset": 5})
     assert r.status_code == 200 and r.json()[0]["id"] == "r1"
     repo.list_runs.assert_called_once_with(
-        user_id="user-1", org_id="o1", project="web", limit=10, offset=5)
+        user_id="user-1", org_id="o1", project="web", run_id=None, limit=10, offset=5)
 
 
 def test_list_runs_defaults():
@@ -100,3 +100,25 @@ def test_list_runs_caps_limit_to_100():
         repo.list_runs(user_id="u", org_id="o", limit=5000)
     params = cur.execute.call_args_list[-1].args[1]
     assert 100 in params and 5000 not in params
+
+
+def test_run_lookup_keeps_organization_and_membership_filter():
+    run_id = "0da0d004-f95a-4328-95b9-b04c7d31ccb9"
+    repo = AssuranceRepository(db_url="postgres://x")
+    cur = MagicMock()
+    cur.fetchone.return_value = {"ok": True}
+    cur.fetchall.return_value = []
+    with patch("src.defects.repository.get_pool", return_value=_fake_pool(cur)):
+        response = make_client(repo).get("/v2/runs", params={"org_id": "org", "run_id": run_id})
+    assert response.status_code == 200 and response.json() == []
+    assert "from public.memberships" in _sql(cur)
+    sql, params = cur.execute.call_args_list[-1].args
+    assert "where r.org_id = %s and r.id = %s" in sql
+    assert params[:2] == ("org", run_id)
+
+
+def test_run_lookup_rejects_malformed_id():
+    repo = MagicMock()
+    response = make_client(repo).get("/v2/runs", params={"org_id": "org", "run_id": "incorrecto"})
+    assert response.status_code == 422
+    repo.list_runs.assert_not_called()

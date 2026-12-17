@@ -1,99 +1,59 @@
-import { ArrowRight, BrainCircuit, Plug, ShieldCheck } from "lucide-react";
+import { ArrowRight, ArrowUpRight } from "lucide-react";
 import Link from "next/link";
 
-import { Card } from "@/components/ui/card";
+import { ContinuityFigure } from "@/components/brain/ContinuityFigure";
+import { Brand } from "@/components/layout/brand";
 import { BackendWarmup } from "@/components/warmup/BackendWarmup";
 
 const highlights = [
-  {
-    title: "Continuidad medida y firmada",
-    description:
-      "Un índice por proyecto dice cuánto sabe Mnemo de él, con su desglose. Cuando alguien rota, un acta de traspaso firmada que el cliente verifica sin cuenta.",
-    icon: ShieldCheck,
-  },
-  {
-    title: "Memoria que se llena trabajando",
-    description:
-      "Cada fallo, agrupado con su historia y con la razón con la que el equipo lo etiquetó; y el oficio del proyecto: entorno, datos de prueba, contactos y decisiones. Quien llega pregunta y recibe la fuente.",
-    icon: BrainCircuit,
-  },
-  {
-    title: "Se enchufa a tu CI",
-    description:
-      "JUnit, Playwright, Allure y cuatro formatos más, con un token. Cada run se clasifica con reglas deterministas y sale con su acta firmada.",
-    icon: Plug,
-  },
+  ["Se enchufa a tu CI", "Sube informes de JUnit, Playwright o cinco formatos más. Mnemo agrupa los fallos que se repiten entre entregas."],
+  ["Memoria que se llena trabajando", "Explica por qué falla una prueba y vincula la solución. El siguiente QA podrá consultar esa decisión y comprobar la fuente."],
+  ["Continuidad medida y firmada", "Ensaya el relevo con tareas del proyecto. El acta recoge el estado de la documentación y el cliente puede verificar la firma sin cuenta."],
 ];
 
 export default function HomePage() {
   return (
-    <main className="mx-auto w-full max-w-6xl px-4 py-8 sm:px-6 md:py-12">
-      {/* Despierta el backend (arranque en frío ~1 min) mientras se lee la landing. */}
+    <div className="mnemo-public">
       <BackendWarmup />
-      {/* Hero: el único gesto vistoso — azul MTP con brillos celestes. */}
-      <section
-        className="relative overflow-hidden rounded-3xl px-7 py-14 text-white shadow-[0_24px_60px_rgba(16,18,70,0.20)] md:px-12 md:py-16"
-        style={{
-          background:
-            "radial-gradient(680px 340px at 85% -10%, rgba(91,178,221,0.30), transparent 60%)," +
-            "radial-gradient(520px 300px at -8% 115%, rgba(91,178,221,0.16), transparent 55%)," +
-            "linear-gradient(135deg, #101246 0%, #171a58 55%, #101246 100%)",
-        }}
-      >
-        <p className="text-xs font-bold uppercase tracking-[0.18em] text-sky-300">
-          Mnemo · Memoria de QA
-        </p>
-        <h1 className="mt-4 max-w-[18ch] text-balance text-4xl font-semibold leading-[1.12] tracking-tight md:text-5xl">
-          Cuando un consultor rota, el conocimiento se queda.
-        </h1>
-        <p className="mt-5 max-w-xl text-base leading-relaxed text-white/75 md:text-lg">
-          Mnemo convierte el día a día de QA —los runs del CI y lo que el equipo explica al
-          etiquetar un fallo— en la memoria del proyecto, mide cuánto sabe de cada uno y
-          firma el traspaso cuando alguien se va.
-        </p>
-
-        <div className="mt-8 flex flex-wrap gap-3">
-          <Link
-            href="/signup"
-            className="inline-flex items-center gap-2 rounded-xl bg-white px-5 py-2.5 text-sm font-semibold text-[#101246] transition hover:bg-sky-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70"
-          >
-            Crear cuenta
-            <ArrowRight size={16} />
+      <div className="mx-auto max-w-[1320px] px-5 sm:px-10 lg:px-16">
+        <header className="flex items-center justify-between border-b border-[#d9dfe9] py-5">
+          <Brand />
+          <Link href="/login" className="inline-flex items-center gap-2 rounded-lg border border-[#b8c2d7] px-4 py-2 text-sm font-bold hover:bg-white">
+            Entrar <ArrowUpRight size={16} aria-hidden />
           </Link>
-          <Link
-            href="/login"
-            className="inline-flex items-center rounded-xl border border-white/35 px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70"
-          >
-            Entrar
-          </Link>
-          <Link
-            href="/verify"
-            className="inline-flex items-center rounded-xl border border-white/35 px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70"
-          >
-            Verificar un acta
-          </Link>
-        </div>
-
-        <div className="mt-8 inline-flex items-center gap-2 rounded-full border border-sky-300/30 px-3 py-1.5 text-xs text-sky-200">
-          <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
-          Firma Ed25519 · verificable públicamente en /verify
-        </div>
-      </section>
-
-      <section className="mt-6 grid gap-4 md:grid-cols-3">
-        {highlights.map((item) => {
-          const Icon = item.icon;
-          return (
-            <Card key={item.title} className="p-5">
-              <span className="mb-3 inline-flex h-9 w-9 items-center justify-center rounded-xl bg-primary/10 text-primary">
-                <Icon size={16} />
-              </span>
-              <h2 className="text-base font-semibold text-zinc-900">{item.title}</h2>
-              <p className="mt-1.5 text-sm text-zinc-600">{item.description}</p>
-            </Card>
-          );
-        })}
-      </section>
-    </main>
+        </header>
+        <main>
+          <div className="grid items-center gap-10 py-12 md:py-16 lg:grid-cols-[1.1fr_1fr] lg:gap-14 lg:py-[6vw]">
+            <section>
+              <p className="font-mono text-[11px] font-semibold uppercase tracking-[.16em] text-primary">Memoria de proyectos de QA</p>
+              <h1 className="mt-6 max-w-[16ch] text-balance font-display text-[clamp(2.6rem,5.25vw,4.9rem)] font-medium leading-[1.02] tracking-[-.045em]">
+                Cuando un consultor rota, <em className="text-primary">el conocimiento se queda.</em>
+              </h1>
+              <p className="mt-5 max-w-[48ch] text-base leading-[1.7] text-slate-600 sm:text-lg">
+                Mnemo conecta las pruebas, los fallos y las decisiones de tu equipo para que quien llegue sepa qué probar, qué salió mal y por qué.
+              </p>
+              <div className="mt-8 flex flex-wrap items-center gap-x-7 gap-y-4">
+                <Link href="/signup" className="inline-flex items-center gap-4 rounded-lg bg-primary px-5 py-3.5 text-sm font-bold text-white hover:bg-primary-hover">
+                  Crear cuenta <ArrowRight size={17} aria-hidden />
+                </Link>
+                <Link href="/verify" className="inline-flex items-center gap-2 py-2 text-sm font-bold text-primary underline-offset-4 hover:underline">
+                  Verificar un acta <ArrowUpRight size={15} aria-hidden />
+                </Link>
+              </div>
+            </section>
+            <ContinuityFigure />
+          </div>
+          <ol className="grid gap-8 pb-14 md:grid-cols-3 lg:gap-14">
+            {highlights.map(([title, text], i) => (
+              <li key={title} className="border-t border-slate-300 pt-5">
+                <span aria-hidden className="font-mono text-xs font-semibold text-primary">0{i + 1}</span>
+                <h2 className="mt-3 font-display text-[27px] font-semibold leading-tight tracking-tight">{title}</h2>
+                <p className="mt-2 text-sm leading-6 text-slate-600">{text}</p>
+              </li>
+            ))}
+          </ol>
+        </main>
+      </div>
+    </div>
   );
 }

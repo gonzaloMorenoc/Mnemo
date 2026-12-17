@@ -93,13 +93,34 @@ export default function DashboardPage() {
   const steps: SetupStep[] = [
     { n: 1, title: "Importa el primer run del proyecto", description: "Sube un informe de tests (JUnit, Playwright, Allure…) o conecta tu CI con un token.", href: "/app/autopilot", cta: "Subir informe", done: hasRuns },
     { n: 2, title: "Etiqueta un fallo con su porqué", description: "La razón que das al etiquetar es lo que heredará quien llegue.", href: "/app/defects", cta: "Etiquetar", done: (calibration.data?.total ?? 0) > 0 },
-    { n: 3, title: "Documenta el oficio del proyecto", description: "Entornos, datos de prueba, contactos y decisiones; o impórtalos de Confluence/Jira.", href: "/app/knowledge?tab=capturar", cta: "Documentar", done: hasKnowledge },
+    { n: 3, title: "Documenta el oficio del proyecto", description: "Anota cómo preparar el entorno o importa lo que ya tenéis en Jira o Confluence.", href: "/app/knowledge?tab=capturar", cta: "Documentar", done: hasKnowledge },
     { n: 4, title: "Mira el índice de continuidad", description: "Cuánto sabe Mnemo de cada proyecto y qué le falta.", href: "/app/continuity", cta: "Ver índice", done: hasRuns && hasKnowledge },
     { n: 5, title: "Emite el acta de traspaso", description: "Firmada y verificable sin cuenta, para cuando alguien rota.", href: "/app/continuity", cta: "Emitir acta", done: false, highlight: true },
   ];
-  const setupComplete = steps.slice(0, 4).every((s) => s.done);
   // Solo ofrecer la configuración inicial tras comprobar los tres inventarios.
   const checklistUnavailable = orgLoading || !runs.isSuccess || !knowledge.isSuccess || !calibration.isSuccess;
+
+  if (!checklistUnavailable && !hasRuns && !hasKnowledge) {
+    return <div className="mt-3 max-w-5xl space-y-8">
+      <header>
+        <p className="font-mono text-[11px] font-semibold uppercase tracking-[.15em] text-primary">Primer proyecto</p>
+        <h1 className="text-2xl">Pon Mnemo en marcha</h1>
+        <p className="max-w-2xl text-sm leading-6 text-slate-600">
+          Empieza con un informe de pruebas o con una decisión que ya conoces. Utiliza el mismo nombre de proyecto para relacionarlos.
+        </p>
+      </header>
+      <div className="grid items-start gap-8 xl:grid-cols-[1.8fr_1fr]">
+        <SetupChecklist steps={steps} />
+        <aside className="rounded-xl border border-[#d1dfff] bg-[#e9efff] p-6">
+          <h2 className="font-display text-[26px] font-semibold leading-tight tracking-tight">¿Aún no tienes pruebas?</h2>
+          <p className="mt-3 text-sm leading-6 text-slate-700">Escribe una regla de negocio. Por ejemplo, ¿qué ocurre si un cliente solicita dos veces la misma devolución?</p>
+          <Link className="mt-5 inline-flex items-center gap-2 text-sm font-bold text-primary hover:underline" href="/app/knowledge?tab=capturar">
+            Crear una ficha <ArrowRight size={16} aria-hidden />
+          </Link>
+        </aside>
+      </div>
+    </div>;
+  }
 
   const m = calibration.data;
   const nGapsAlta = (gaps.data ?? []).filter((g) => g.severity === "alta").length;
@@ -276,15 +297,11 @@ export default function DashboardPage() {
         </div>
       </div>
 
-      {/* ── Setup: solo para una organización que aún no está en uso. En una con
-          runs y memoria, «Pon Mnemo en marcha» transmitía «a medio configurar». ── */}
-      {checklistUnavailable || (recentRuns.length > 0 && (knowledge.data?.length ?? 0) > 0) ? null : setupComplete ? (
-        <p className="text-xs text-zinc-500">✓ En marcha: hay runs, fallos etiquetados con su porqué y oficio documentado.</p>
-      ) : (
-        <div className="space-y-3">
-          <h3 className="text-sm font-medium text-zinc-700">Pon Mnemo en marcha</h3>
+      {!checklistUnavailable && (!hasRuns || !hasKnowledge) && (
+        <section>
+          <h2 className="mb-5 font-display text-3xl font-semibold tracking-tight">Pon Mnemo en marcha</h2>
           <SetupChecklist steps={steps} />
-        </div>
+        </section>
       )}
 
       <div className="space-y-2">

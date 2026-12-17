@@ -616,22 +616,27 @@ class AssuranceRepository:
                 cur.execute(
                     """
                     select fl.id, fl.test_name, fl.error_type, fl.created_at,
-                           r.project, r.source
+                           r.id as run_id, r.project, r.source
                     from public.failures fl
                     join public.test_runs r on r.id = fl.run_id
                     where fl.defect_family_id = %s
+                      and exists (
+                          select 1 from public.memberships m
+                          where m.org_id = r.org_id and m.user_id = %s
+                      )
                     order by fl.created_at
                     """,
-                    (defect_id,),
+                    (defect_id, user_id),
                 )
                 failures = [
                     {
                         "id": str(r["id"]),
+                        "run_id": str(r["run_id"]),
                         "test_name": r["test_name"],
                         "error_type": r["error_type"],
                         "project": r["project"],
                         "source": r["source"],
-                        "created_at": str(r["created_at"]),
+                        "created_at": r["created_at"].isoformat() if r["created_at"] else None,
                     }
                     for r in cur.fetchall()
                 ]
@@ -1155,7 +1160,7 @@ class AssuranceRepository:
         return True
 
     def list_runs(self, *, user_id: str, org_id: str, project: Optional[str] = None,
-                  limit: int = 50, offset: int = 0) -> List[Dict[str, Any]]:
+                  run_id: Optional[str] = None, limit: int = 50, offset: int = 0) -> List[Dict[str, Any]]:
         """Histórico de runs navegable (por proyecto y fecha), con el veredicto del
         acta más reciente y el nº de fallos. [] si el usuario no es miembro."""
         with self._connect() as conn:
@@ -1180,6 +1185,9 @@ class AssuranceRepository:
                 if project:
                     q += " and r.project = %s"
                     params.append(project)
+                if run_id:
+                    q += " and r.id = %s"
+                    params.append(run_id)
                 q += " order by r.created_at desc limit %s offset %s"
                 params.extend([min(max(limit, 1), 100), max(offset, 0)])
                 cur.execute(q, tuple(params))

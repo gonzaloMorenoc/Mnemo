@@ -25,7 +25,7 @@ export function FamilyMemoryPanel({
   const qc = useQueryClient();
 
   const lessons = useQuery({
-    queryKey: ["family-memory", familyId],
+    queryKey: ["family-memory", familyId, orgId],
     queryFn: () =>
       listKnowledge(token, orgId, { defect_family_id: familyId, status: "activo" }),
     enabled: Boolean(token && orgId && familyId),
@@ -48,9 +48,14 @@ export function FamilyMemoryPanel({
 
   return (
     <div className="mt-3 space-y-2 border-t border-zinc-100 pt-3">
-      <p className="text-xs font-medium text-zinc-500">Memoria del equipo</p>
-      {lessons.isLoading ? null : items.length === 0 ? (
-        <div className="flex items-center justify-between gap-2">
+      <p className="text-base font-semibold">Memoria del equipo</p>
+      {lessons.isPending ? <p role="status">Buscando lecciones…</p> : lessons.isError ? (
+        <div role="alert" className="flex flex-wrap items-center gap-2 text-sm">
+          No se pudo consultar la memoria.
+          <Button size="sm" variant="outline" onClick={() => lessons.refetch()}>Reintentar</Button>
+        </div>
+      ) : items.length === 0 ? (
+        <div className="flex flex-wrap items-center justify-between gap-2">
           <p className="text-sm text-zinc-500">Esta familia aún no tiene lección documentada.</p>
           <Button
             size="sm"
@@ -69,7 +74,7 @@ export function FamilyMemoryPanel({
               <span className="text-sm font-medium text-zinc-900">{l.title}</span>
             </div>
             {l.approach && (
-              <p className="mt-1 text-sm text-zinc-600 line-clamp-3">{l.approach}</p>
+              <p className="mt-1 text-sm text-zinc-600 leading-6">{l.approach}</p>
             )}
             <Link
               href="/app/knowledge?tab=explorar"

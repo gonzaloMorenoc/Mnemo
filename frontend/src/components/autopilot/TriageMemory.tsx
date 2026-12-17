@@ -32,9 +32,9 @@ export function TriageMemory({ familyId }: { familyId: string }) {
 }
 
 function MemoryBody({ familyId }: { familyId: string }) {
-  const { accessToken } = useAuth();
+  const { accessToken, user } = useAuth();
   const query = useQuery({
-    queryKey: ["family-memory-full", familyId],
+    queryKey: ["family-memory-full", familyId, user?.id],
     queryFn: () => getFamilyMemory(accessToken!, familyId),
     enabled: Boolean(accessToken && familyId),
     retry: false,

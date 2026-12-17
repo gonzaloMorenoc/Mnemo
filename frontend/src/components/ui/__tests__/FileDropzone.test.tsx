@@ -43,3 +43,14 @@ describe("FileDropzone", () => {
   });
 });
 
+
+it("al rechazar el reemplazo elimina el informe previo y comunica el error", () => {
+  const onFile = vi.fn();
+  const view = render(<FileDropzone file={new File(["x"], "primero.xml")} onFile={onFile} accept=".xml" />);
+  fireEvent.drop(screen.getByRole("button", { name: /seleccionado/ }), {
+    dataTransfer: { files: [new File(["x"], "segundo.pdf")] },
+  });
+  expect(onFile).toHaveBeenCalledWith(null);
+  view.rerender(<FileDropzone file={null} onFile={onFile} accept=".xml" />);
+  expect(screen.getByRole("alert")).toHaveTextContent("Tipo de archivo no admitido");
+});

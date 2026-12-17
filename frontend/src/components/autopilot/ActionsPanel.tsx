@@ -44,9 +44,9 @@ function getKindEffect(kind: string): string {
 }
 
 export function ActionsPanel({ runId, orgId }: { runId: string; orgId: string }) {
-  const { accessToken } = useAuth();
+  const { accessToken, user } = useAuth();
   const qc = useQueryClient();
-  const key = ["actions", orgId, runId];
+  const key = ["actions", orgId, runId, user?.id];
 
   const query = useQuery({
     queryKey: key,
@@ -74,17 +74,21 @@ export function ActionsPanel({ runId, orgId }: { runId: string; orgId: string })
   const actions = query.data ?? [];
   return (
     <Card className="space-y-3 p-5">
-      <div className="flex items-center justify-between">
-        <h2 className="flex items-center gap-1 text-sm font-medium text-zinc-700">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h2 className="flex items-center gap-1 text-base font-semibold">
           Acciones correctivas
           <InfoTooltip term="acciones_nivel2" label="Qué son: acciones correctivas" />
         </h2>
-        <Button size="sm" variant="ghost" disabled={propose.isPending} onClick={() => propose.mutate()}>
+        <Button size="sm" variant="ghost" disabled={!query.isSuccess || propose.isPending} onClick={() => propose.mutate()}>
           {propose.isPending ? "Proponiendo…" : "Proponer acciones"}
         </Button>
       </div>
-      <p className="text-xs text-zinc-500">Paso 2 — qué hacer con cada fallo.</p>
-      {actions.length === 0 ? (
+      {query.isPending ? <p role="status">Cargando acciones…</p> : query.isError ? (
+        <div role="alert" className="space-y-2 text-sm">
+          <p>No se pudieron cargar las acciones.</p>
+          <Button size="sm" variant="outline" onClick={() => query.refetch()}>Reintentar</Button>
+        </div>
+      ) : actions.length === 0 ? (
         <p className="text-sm text-zinc-500">
           Sin acciones para este run. Pulsa «Proponer acciones» y Mnemo sugerirá
           cuarentenas, tickets o auto-reparaciones para que las apruebes.
@@ -92,8 +96,8 @@ export function ActionsPanel({ runId, orgId }: { runId: string; orgId: string })
       ) : (
         <ul className="space-y-2">
           {actions.map((a) => (
-            <li key={a.id} className="flex items-center justify-between gap-3 text-sm">
-              <span className="flex-1">
+            <li key={a.id} className="flex flex-wrap items-center justify-between gap-3 text-sm">
+              <span className="min-w-0 flex-1 basis-52">
                 <Badge>{KIND_LABEL[a.kind] ?? a.kind}</Badge>{" "}
                 <span className="text-zinc-700">{a.summary}</span>
               </span>

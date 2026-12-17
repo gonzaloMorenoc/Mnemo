@@ -24,6 +24,7 @@ vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 
 vi.mock("@/lib/api/endpoints", () => ({
   domainSummary: vi.fn(),
+  listKnowledge: vi.fn().mockResolvedValue([{ domain: "Logística" }]),
   learningPath: vi.fn(),
   askKnowledge: vi.fn(),
 }));
@@ -85,6 +86,9 @@ describe("OnboardingPage — ¿Qué sabe el proyecto? (domainSummary)", () => {
 
     expect(await screen.findByText("· Regla de pago principal")).toBeInTheDocument();
     expect(screen.getByText("· KB-001")).toBeInTheDocument();
+    fireEvent.click(await screen.findByRole("button", { name: "Logística" }));
+    expect(topicInput).toHaveValue("Logística");
+    expect(screen.getByText("Resumen del dominio · pagos")).toBeInTheDocument();
   });
 });
 

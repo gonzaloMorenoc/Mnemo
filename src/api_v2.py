@@ -1112,6 +1112,7 @@ async def ci_ingest(
 def list_runs_v2(
     org_id: str,
     project: Optional[str] = None,
+    run_id: Optional[uuid.UUID] = None,
     limit: int = 50,
     offset: int = 0,
     user: AuthenticatedUser = Depends(get_current_user),
@@ -1120,7 +1121,7 @@ def list_runs_v2(
     """Histórico de runs navegable por proyecto/fecha (con veredicto del acta)."""
     try:
         return repo.list_runs(user_id=user.user_id, org_id=org_id, project=project,
-                              limit=limit, offset=offset)
+                              run_id=str(run_id) if run_id else None, limit=limit, offset=offset)
     except psycopg.Error as exc:
         raise HTTPException(status_code=502, detail="Database error") from exc
 

@@ -407,9 +407,10 @@ export function revokeIngestToken(token: string, tokenId: string) {
 export function listRuns(
   token: string,
   orgId: string,
-  opts?: { project?: string; limit?: number },
+  opts?: { project?: string; limit?: number; run_id?: string },
 ) {
   const qs = new URLSearchParams({ org_id: orgId });
+  if (opts?.run_id) qs.set("run_id", opts.run_id);
   if (opts?.project) qs.set("project", opts.project);
   if (opts?.limit) qs.set("limit", String(opts.limit));
   return apiRequest<RunListItem[]>(`/api/v2/runs?${qs.toString()}`, "GET", { token });

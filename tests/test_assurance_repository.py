@@ -109,6 +109,7 @@ def test_ingest_groups_same_error_across_projects(repo, org):
     lineage = repo.get_lineage(user_id=u, defect_id=defects[0]["id"])
     projects = {f["project"] for f in lineage["failures"]}
     assert projects == {"proj-a", "proj-b"}
+    assert {f["run_id"] for f in lineage["failures"]} == {r1["run_id"], r2["run_id"]}
 
 
 def test_isolation_between_orgs(repo, org):

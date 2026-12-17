@@ -1,6 +1,5 @@
 import Link from "next/link";
-import { Check, Circle } from "lucide-react";
-import { Card } from "@/components/ui/card";
+import { Check } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 
@@ -31,38 +30,25 @@ export function SetupChecklist({
     );
   }
 
+  const next = steps.find(s => !s.done);
   return (
-    <ol className="space-y-3">
-      {steps.map((s) => (
-        <li key={s.n}>
-          <Card
-            className={`flex items-center gap-4 p-4 ${s.highlight ? "border-primary" : ""}`}
-          >
-            <span
-              data-testid={s.done ? `step-done-${s.n}` : `step-todo-${s.n}`}
-              className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full ${
-                s.done
-                  ? "bg-emerald-100 text-emerald-700"
-                  : "bg-zinc-100 text-zinc-500"
-              }`}
-              aria-label={s.done ? "Completado" : "Pendiente"}
-            >
-              {s.done ? <Check size={16} /> : <Circle size={16} />}
-            </span>
-            <div className="min-w-0 flex-1">
-              <p className="text-sm font-medium text-zinc-900">
-                {s.n}. {s.title}
-              </p>
-              <p className="text-xs text-zinc-500">{s.description}</p>
-            </div>
-            <Button
-              asChild
-              variant={s.highlight ? "default" : "outline"}
-              size="sm"
-            >
-              <Link href={s.href}>{s.cta}</Link>
-            </Button>
-          </Card>
+    <ol className="divide-y border-y">
+      {steps.map(s => (
+        <li key={s.n} className="grid grid-cols-[32px_1fr] items-center gap-x-4 gap-y-3 py-5 sm:grid-cols-[32px_1fr_auto]">
+          <span data-testid={s.done ? `step-done-${s.n}` : `step-todo-${s.n}`}
+            className={`grid size-8 place-items-center rounded-full font-mono text-xs font-semibold ${s.done
+              ? "bg-emerald-100 text-emerald-800" : s === next ? "bg-primary text-white" : "border border-slate-300 text-slate-600"}`}>
+            <span className="sr-only">{s.done ? "Completado" : "Pendiente"}</span>
+            {s.done ? <Check size={16} aria-hidden /> : String(s.n).padStart(2, "0")}
+          </span>
+          <div>
+            <p className="text-[15px] font-bold">{s.title}</p>
+            <p className="mt-1 text-sm leading-5 text-slate-600">{s.description}</p>
+          </div>
+          <Button asChild size="sm" className="col-start-2 h-9 w-fit sm:col-start-3"
+            variant={s === next ? "default" : "outline"}>
+            <Link href={s.href}>{s.cta}</Link>
+          </Button>
         </li>
       ))}
     </ol>

@@ -2,7 +2,6 @@
 
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useMutation } from "@tanstack/react-query";
-import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useEffect } from "react";
 import { useForm } from "react-hook-form";
@@ -105,16 +104,5 @@ function LoginForm() {
 }
 
 export default function LoginPage() {
-  return (
-    <main className="mx-auto flex min-h-screen w-full max-w-6xl items-center px-4 py-8 sm:px-6">
-      <div className="w-full space-y-8">
-        <Link href="/" className="inline-flex text-sm font-semibold text-zinc-700 hover:text-zinc-900">
-          ← Volver al inicio
-        </Link>
-        <Suspense>
-          <LoginForm />
-        </Suspense>
-      </div>
-    </main>
-  );
+  return <Suspense><LoginForm /></Suspense>;
 }

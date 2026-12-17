@@ -1,329 +1,148 @@
 "use client";
 
-import { CitedSources } from "@/components/knowledge/CitedSources";
-
 import { useState } from "react";
+import Link from "next/link";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { toast } from "sonner";
-
-import Link from "next/link";
-
+import { ArrowUpRight, Check } from "lucide-react";
+import { CitedSources } from "@/components/knowledge/CitedSources";
 import { useAuth } from "@/components/providers/auth-provider";
 import { useActiveOrg } from "@/components/providers/org-provider";
 import { projectParam, useActiveProject } from "@/components/providers/project-provider";
-import {
-  domainSummary,
-  learningPath,
-  askKnowledge,
-  listKnowledge,
-} from "@/lib/api/endpoints";
-import type { DomainSummary, KnowledgeAnswer, LearningPath } from "@/lib/api/types";
+import { domainSummary, learningPath, askKnowledge, listKnowledge } from "@/lib/api/endpoints";
+import type { DomainSummary } from "@/lib/api/types";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
 
-export default function OnboardingPage() {
-  const { activeOrgId } = useActiveOrg();
-  const { activeProject } = useActiveProject();
-  return <ScopedOnboarding key={JSON.stringify([activeOrgId, activeProject])} />;
+const sections: [keyof DomainSummary, string][] = [
+  ["rules", "Reglas de negocio"], ["systems", "Sistemas"], ["existing_tests", "Pruebas existentes"],
+  ["historical_bugs", "Fallos anteriores"], ["risks", "Riesgos"], ["citations", "Fuentes citadas"],
+];
+const heading = "font-display text-[27px] font-semibold leading-tight tracking-tight";
+const caption = "font-mono text-[11px] font-semibold uppercase tracking-[.13em] text-primary";
+const onError = (err: Error) => toast.error(err.message);
+
+function Notes({ label, lines }: { label: string; lines: string[] }) {
+  if (!lines.length) return null;
+  return <section className="space-y-2 border-t py-4">
+    <h3 className="text-sm font-bold">{label}</h3>
+    <ul className="space-y-1 text-sm leading-6 text-slate-700">
+      {lines.map((line, i) => <li key={i}>· {line}</li>)}
+    </ul>
+  </section>;
 }
 
-function ScopedOnboarding() {
-  const { accessToken } = useAuth();
+export default function OnboardingPage() {
   const { activeOrgId, isLoading } = useActiveOrg();
-  const { activeProject } = useActiveProject();
+  const { activeProject, loading } = useActiveProject();
+  const { user, accessToken } = useAuth();
+  return <div className="space-y-7 [overflow-wrap:anywhere]">
+    <header>
+      <h1 className="text-2xl">Onboarding</h1>
+      <p className="text-sm text-slate-600">Conoce las reglas, las pruebas y los fallos anteriores antes de tu primera entrega.</p>
+    </header>
+    {isLoading || loading ? <Skeleton className="h-52" data-testid="onboarding-loading-skeleton" />
+      : !activeOrgId ? <div className="space-y-3">
+        <p>Selecciona una organización para comenzar el onboarding.</p>
+        <Link className="text-sm font-bold text-primary" href="/app/org">Ir a Organización</Link>
+      </div>
+      : accessToken && <ScopedOnboarding key={JSON.stringify([activeOrgId, activeProject, user?.id])}
+          token={accessToken} org={activeOrgId} project={activeProject} />}
+  </div>;
+}
 
+function ScopedOnboarding({ token, org, project }: { token: string; org: string; project: string }) {
   const [topic, setTopic] = useState("");
-
-  // Domain summary state
-  const [summary, setSummary] = useState<DomainSummary | null>(null);
-
-  // Learning path state
-  const [path, setPath] = useState<LearningPath | null>(null);
-
-  // Chat state
   const [question, setQuestion] = useState("");
-  const [chatAnswer, setChatAnswer] = useState<KnowledgeAnswer | null>(null);
-
-  const summaryMutation = useMutation({
-    mutationFn: () => {
-      if (!accessToken) throw new Error("Sin sesión");
-      return domainSummary(accessToken, {
-        org_id: activeOrgId ?? "", topic: topic.trim(), ...projectParam(activeProject),
-      });
-    },
-    onSuccess: setSummary,
-    onError: (err: Error) => toast.error(err.message),
+  const scope = { org_id: org, ...projectParam(project) };
+  // Las variables de la petición identifican la respuesta incluso si cambia el campo mientras se genera.
+  const summary = useMutation({ mutationFn: (topic: string) => domainSummary(token, { ...scope, topic }), onError });
+  const path = useMutation({ mutationFn: (topic: string) => learningPath(token, { ...scope, topic }), onError });
+  const ask = useMutation({ mutationFn: (question: string) => askKnowledge(token, { ...scope, question }), onError });
+  const topics = useQuery({
+    queryKey: ["onboarding-domains", org, project],
+    queryFn: () => listKnowledge(token, org, projectParam(project)),
   });
+  const domains = Array.from(new Set((topics.data ?? []).map(i => i.domain?.trim())
+    .filter((d): d is string => !!d))).sort((a, b) => a.localeCompare(b, "es"));
+  const area = topic.trim();
 
-  const pathMutation = useMutation({
-    mutationFn: () => {
-      if (!accessToken) throw new Error("Sin sesión");
-      return learningPath(accessToken, {
-        org_id: activeOrgId ?? "", topic: topic.trim(), ...projectParam(activeProject),
-      });
-    },
-    onSuccess: setPath,
-    onError: (err: Error) => toast.error(err.message),
-  });
-
-  const askMutation = useMutation({
-    mutationFn: () => {
-      if (!accessToken) throw new Error("Sin sesión");
-      return askKnowledge(accessToken, {
-        org_id: activeOrgId ?? "", question, ...projectParam(activeProject),
-      });
-    },
-    onSuccess: setChatAnswer,
-    onError: (err: Error) => toast.error(err.message),
-  });
-
-  // Cold-start: la memoria YA sabe los dominios del proyecto → chips clicables
-  // en vez de un campo en blanco sin pistas.
-  const domainsQuery = useQuery({
-    queryKey: ["onboarding-domains", activeOrgId, activeProject],
-    queryFn: () => listKnowledge(accessToken!, activeOrgId ?? "", projectParam(activeProject)),
-    enabled: Boolean(accessToken && activeOrgId),
-  });
-  const domains = Array.from(
-    new Set((domainsQuery.data ?? []).map((i) => i.domain).filter(
-      (d): d is string => Boolean(d))),
-  ).sort();
-
-  if (isLoading) {
-    return (
-      <div className="space-y-6" data-testid="onboarding-loading-skeleton">
+  return <div className="grid items-start gap-9 lg:grid-cols-[minmax(0,1.8fr)_minmax(265px,1fr)]">
+    <div className="min-w-0 space-y-7">
+      <form className="space-y-5 rounded-xl border border-[#d1dfff] bg-[#e9efff] p-5 sm:p-7"
+        onSubmit={e => { e.preventDefault(); if (area && !summary.isPending) summary.mutate(area); }}>
         <div>
-          <h1 className="text-2xl font-semibold tracking-tight text-zinc-900">Onboarding</h1>
-          <p className="text-sm text-zinc-500">Ponte al día rápidamente con el dominio y los sistemas de QA del proyecto.</p>
+          <p className={caption}>{project || "Toda la organización"}</p>
+          <label htmlFor="topic" className={heading + " mt-3 block"}>¿Sobre qué área quieres aprender?</label>
         </div>
-        <Skeleton className="h-40 max-w-xl rounded-xl" />
-        <Skeleton className="h-40 max-w-xl rounded-xl" />
-      </div>
-    );
-  }
-
-  if (!activeOrgId && !isLoading) {
-    return (
-      <div className="space-y-6">
-        <div>
-          <h1 className="text-2xl font-semibold tracking-tight text-zinc-900">Onboarding</h1>
-          <p className="text-sm text-zinc-500">Ponte al día rápidamente con el dominio y los sistemas de QA del proyecto.</p>
-        </div>
-        <Card className="max-w-xl p-5 space-y-3">
-          <p className="text-sm text-zinc-500">Selecciona una organización para comenzar el onboarding.</p>
-          <Button asChild variant="outline" size="sm">
-            <Link href="/app/org">Ir a Organización</Link>
+        <Input id="topic" value={topic} onChange={e => setTopic(e.target.value)}
+          placeholder="p.ej. pagos o autenticación" className="h-12 rounded-lg border-blue-200 text-base" />
+        {topics.isError ? <p role="alert" className="text-sm">No se pudieron cargar los dominios.{" "}
+          <button type="button" className="font-bold text-primary" onClick={() => topics.refetch()}>Reintentar</button></p>
+          : domains.length > 0 ? <div className="flex max-h-40 flex-wrap gap-2 overflow-auto" role="group" aria-label="Dominios disponibles">
+            {domains.map(d => <button key={d} type="button" aria-pressed={d === area} onClick={() => setTopic(d)}
+              className="inline-flex min-h-9 items-center gap-1.5 rounded-md border border-[#bbcaf5] bg-white/70 px-3 py-1 text-sm font-semibold text-primary hover:border-primary aria-pressed:border-primary">
+              {d === area && <Check size={14} aria-hidden />}{d}
+            </button>)}
+          </div>
+          : topics.isSuccess && <p className="text-sm text-slate-700">Aún no hay dominios identificados.{" "}
+            <Link href="/app/knowledge?tab=capturar" className="font-semibold text-primary underline">Documentar un área</Link></p>}
+        <div className="flex flex-wrap gap-2">
+          <Button className="rounded-lg" type="submit" disabled={!area || summary.isPending}>
+            {summary.isPending ? "Analizando…" : "¿Qué sabe el proyecto?"}
           </Button>
-        </Card>
+          <Button variant="outline" type="button" className="rounded-lg" onClick={() => path.mutate(area)}
+            disabled={!area || path.isPending}>{path.isPending ? "Generando ruta…" : "Ruta de aprendizaje"}</Button>
+        </div>
+        <p className="text-xs leading-5 text-slate-600">La IA utiliza la memoria del equipo. Comprueba las fuentes antes de tomar decisiones.</p>
+      </form>
+      <div aria-live="polite" className="space-y-6">
+        {summary.error && <p role="alert">{summary.error.message}</p>}
+        {summary.data && <section>
+          <h2 className={heading + " mb-4"}>Resumen del dominio · {summary.variables}</h2>
+          {sections.every(([field]) => !summary.data[field].length) && <p>Sin información para este tema.</p>}
+          {sections.map(([key, label]) => <Notes key={key} label={label} lines={summary.data[key]} />)}
+        </section>}
+        {path.error && <p role="alert">{path.error.message}</p>}
+        {path.data && <section>
+          <h2 className={heading + " mb-4"}>Ruta de aprendizaje · {path.variables}</h2>
+          {!path.data.days.length && <p>Sin actividades para este tema.</p>}
+          {path.data.days.map(day => <Notes key={day.day} label={`Día ${day.day}`} lines={day.items} />)}
+          <Notes label="Fuentes citadas" lines={path.data.citations} />
+        </section>}
       </div>
-    );
-  }
-
-  return (
-    <div className="space-y-8">
-      <div>
-        <h1 className="text-2xl font-semibold tracking-tight text-zinc-900">Onboarding</h1>
-        <p className="text-sm text-zinc-500">Ponte al día rápidamente con el dominio y los sistemas de QA del proyecto.</p>
-      </div>
-
-      {/* Topic input */}
-      <Card className="max-w-2xl">
-        <CardHeader>
-          <CardTitle className="text-base">Tema / Dominio</CardTitle>
-        </CardHeader>
-        <CardContent className="space-y-4">
-          <div className="space-y-1.5">
-            <Label htmlFor="topic">¿Sobre qué área quieres aprender?</Label>
-            <Input
-              id="topic"
-              placeholder="p.ej. pagos, autenticación, checkout…"
-              value={topic}
-              onChange={(e) => setTopic(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === "Enter" && topic.trim()) {
-                  e.preventDefault();
-                  summaryMutation.mutate();
-                }
-              }}
-            />
-          </div>
-          {domains.length > 0 && (
-            <div className="flex flex-wrap items-center gap-1.5">
-              <span className="text-xs text-zinc-500">Dominios del proyecto:</span>
-              {domains.map((d) => (
-                <button
-                  key={d}
-                  type="button"
-                  onClick={() => setTopic(d)}
-                  className="rounded-full border border-zinc-200 bg-zinc-50 px-2.5 py-0.5 text-xs text-zinc-700 transition-colors hover:border-zinc-400 hover:bg-zinc-100"
-                >
-                  {d}
-                </button>
-              ))}
-            </div>
-          )}
-          <div className="flex flex-wrap gap-2">
-            <Button
-              onClick={() => summaryMutation.mutate()}
-              disabled={summaryMutation.isPending || !topic.trim()}
-            >
-              {summaryMutation.isPending ? "Analizando…" : "¿Qué sabe el proyecto?"}
-            </Button>
-            <Button
-              variant="outline"
-              onClick={() => pathMutation.mutate()}
-              disabled={pathMutation.isPending || !topic.trim()}
-            >
-              {pathMutation.isPending ? "Generando ruta…" : "Ruta de aprendizaje"}
-            </Button>
-          </div>
-          <p className="text-xs text-zinc-500">
-            Ambos se generan con IA a partir de la memoria del equipo y citan sus fuentes.
-          </p>
-        </CardContent>
-      </Card>
-
-      {/* Domain summary result */}
-      {summary && (
-        <Card className="max-w-2xl">
-          <CardHeader>
-            <CardTitle className="text-base">Resumen del dominio: {topic}</CardTitle>
-          </CardHeader>
-          <CardContent className="space-y-4">
-            {summary.rules.length > 0 && (
-              <div>
-                <p className="mb-1.5 text-xs font-medium text-zinc-500">Reglas de negocio</p>
-                <ul className="space-y-1">
-                  {summary.rules.map((rule, idx) => (
-                    <li key={idx} className="text-sm text-zinc-700">· {rule}</li>
-                  ))}
-                </ul>
-              </div>
-            )}
-            {summary.systems.length > 0 && (
-              <div>
-                <p className="mb-1.5 text-xs font-medium text-zinc-500">Sistemas</p>
-                <ul className="space-y-1">
-                  {summary.systems.map((sys, idx) => (
-                    <li key={idx} className="text-sm text-zinc-700">· {sys}</li>
-                  ))}
-                </ul>
-              </div>
-            )}
-            {summary.existing_tests.length > 0 && (
-              <div>
-                <p className="mb-1.5 text-xs font-medium text-zinc-500">Tests existentes</p>
-                <ul className="space-y-1">
-                  {summary.existing_tests.map((t, idx) => (
-                    <li key={idx} className="text-sm text-zinc-700">· {t}</li>
-                  ))}
-                </ul>
-              </div>
-            )}
-            {summary.historical_bugs.length > 0 && (
-              <div>
-                <p className="mb-1.5 text-xs font-medium text-zinc-500">Bugs históricos</p>
-                <ul className="space-y-1">
-                  {summary.historical_bugs.map((bug, idx) => (
-                    <li key={idx} className="text-sm text-zinc-700">· {bug}</li>
-                  ))}
-                </ul>
-              </div>
-            )}
-            {summary.risks.length > 0 && (
-              <div>
-                <p className="mb-1.5 text-xs font-medium text-zinc-500">Riesgos</p>
-                <ul className="space-y-1">
-                  {summary.risks.map((risk, idx) => (
-                    <li key={idx} className="text-sm text-zinc-700">· {risk}</li>
-                  ))}
-                </ul>
-              </div>
-            )}
-            {summary.citations.length > 0 && (
-              <div>
-                <p className="mb-1.5 text-xs font-medium text-zinc-500">Fuentes citadas</p>
-                <ul className="space-y-1">
-                  {summary.citations.map((citation, idx) => (
-                    <li key={idx} className="text-xs text-zinc-500">· {citation}</li>
-                  ))}
-                </ul>
-              </div>
-            )}
-          </CardContent>
-        </Card>
-      )}
-
-      {/* Learning path result */}
-      {path && (
-        <Card className="max-w-2xl">
-          <CardHeader>
-            <CardTitle className="text-base">Ruta de aprendizaje: {topic}</CardTitle>
-          </CardHeader>
-          <CardContent className="space-y-4">
-            {path.days.map((day) => (
-              <div key={day.day} className="rounded-xl border border-zinc-200 bg-zinc-50 p-4 space-y-2">
-                <p className="text-sm font-semibold text-zinc-800">Día {day.day}</p>
-                <ul className="space-y-1">
-                  {day.items.map((item, idx) => (
-                    <li key={idx} className="text-sm text-zinc-700">· {item}</li>
-                  ))}
-                </ul>
-              </div>
-            ))}
-            {path.citations.length > 0 && (
-              <div>
-                <p className="mb-1.5 text-xs font-medium text-zinc-500">Fuentes citadas</p>
-                <ul className="space-y-1">
-                  {path.citations.map((citation, idx) => (
-                    <li key={idx} className="text-xs text-zinc-500">· {citation}</li>
-                  ))}
-                </ul>
-              </div>
-            )}
-          </CardContent>
-        </Card>
-      )}
-
-      {/* Chat section */}
-      <Card className="max-w-2xl">
-        <CardHeader>
-          <CardTitle className="text-base">Preguntar a la memoria</CardTitle>
-        </CardHeader>
-        <CardContent className="space-y-4">
-          <div className="flex gap-2">
-            <Input
-              placeholder="¿Cómo funciona el flujo de checkout? ¿Qué hacer si el pago falla?"
-              value={question}
-              onChange={(e) => setQuestion(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === "Enter" && question.trim()) {
-                  e.preventDefault();
-                  askMutation.mutate();
-                }
-              }}
-            />
-            <Button
-              onClick={() => askMutation.mutate()}
-              disabled={askMutation.isPending || !question.trim()}
-            >
-              {askMutation.isPending ? "Consultando…" : "Preguntar"}
-            </Button>
-          </div>
-
-          {chatAnswer && (
-            <div className="space-y-3 rounded-xl border border-zinc-200 bg-zinc-50 p-4">
-              <p className="text-sm font-medium text-zinc-800">Respuesta</p>
-              <p className="text-sm text-zinc-700">{chatAnswer.answer}</p>
-
-              <CitedSources citations={chatAnswer.citations} sources={chatAnswer.sources} />
-            </div>
-          )}
-        </CardContent>
-      </Card>
     </div>
-  );
+    <aside className="space-y-6">
+      <form className="space-y-4 border-t pt-5" onSubmit={e => {
+        e.preventDefault();
+        if (!ask.isPending && question.trim()) ask.mutate(question.trim());
+      }}>
+        <label className={heading + " block"} htmlFor="ask">Preguntar a la memoria</label>
+        <textarea id="ask" className="w-full rounded-lg border border-slate-300 bg-white p-3 text-base leading-6 placeholder:text-slate-500 sm:text-sm"
+          placeholder="¿Cómo funciona el flujo de checkout?" rows={3}
+          value={question} onChange={e => setQuestion(e.target.value)}
+          onKeyDown={e => {
+            if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
+              e.preventDefault();
+              e.currentTarget.form?.requestSubmit();
+            }
+          }} />
+        <Button type="submit" variant="outline" className="rounded-lg" disabled={ask.isPending || !question.trim()}>
+          {ask.isPending ? "Consultando…" : "Preguntar"}
+        </Button>
+      </form>
+      {ask.error && <p role="alert">{ask.error.message}</p>}
+      {ask.data && <section className="space-y-3 text-sm leading-6" aria-live="polite">
+        <h2 className="font-bold">{ask.variables}</h2>
+        <p className="whitespace-pre-wrap">{ask.data.answer}</p>
+        <CitedSources citations={ask.data.citations} sources={ask.data.sources} />
+      </section>}
+      <div className="space-y-3 border-t pt-5">
+        <p className={caption}>Practica el relevo</p>
+        <p className="text-sm leading-6 text-slate-600">Pon a prueba lo aprendido con una tarea real del proyecto y anota dónde necesitas ayuda.</p>
+        <Link href="/app/brain#relevo" className="inline-flex items-center gap-1 text-sm font-bold text-primary">Abrir el simulador <ArrowUpRight size={16} aria-hidden /></Link>
+      </div>
+    </aside>
+  </div>;
 }

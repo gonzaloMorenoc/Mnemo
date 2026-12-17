@@ -120,7 +120,7 @@ def test_defect_lineage_maps_response():
     repo = MagicMock()
     repo.get_lineage.return_value = {
         "family": {"id": "f1", "title": "Timeout", "status": "open", "occurrence_count": 2},
-        "failures": [{"id": "x", "test_name": "t", "error_type": "TimeoutException",
+        "failures": [{"id": "x", "run_id": "r1", "test_name": "t", "error_type": "TimeoutException",
                       "project": "proj-a", "source": "allure", "created_at": "2026-06-19T10:00:00"}],
     }
     client = make_client(repo=repo)
@@ -129,6 +129,7 @@ def test_defect_lineage_maps_response():
     body = resp.json()
     assert body["family"]["id"] == "f1"
     assert body["failures"][0]["project"] == "proj-a"
+    assert body["failures"][0]["run_id"] == "r1"
 
 
 def test_defect_lineage_not_found_returns_empty_family():

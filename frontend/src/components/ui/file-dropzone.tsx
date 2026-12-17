@@ -42,93 +42,44 @@ export function FileDropzone({
   }
 
   function pick(f: File | null) {
-    if (f && !acceptsFile(f)) {
-      setRejected(`Tipo de archivo no admitido (acepta: ${accept}).`);
-      return;
-    }
-    // Mejor decirlo aquí que esperar a un 413 opaco tras subir varios MB.
-    if (f && exceedsUploadLimit(f.size, maxBytes)) {
-      setRejected(uploadTooLargeMessage(f.size));
-      return;
-    }
-    setRejected(null);
-    onFile(f);
+    if (inputRef.current?.matches(":disabled")) return;
+    if (inputRef.current) inputRef.current.value = "";
+    const error = f && !acceptsFile(f) ? `Tipo de archivo no admitido (acepta: ${accept}).`
+      : f && exceedsUploadLimit(f.size, maxBytes) ? uploadTooLargeMessage(f.size) : null;
+    setRejected(error);
+    // Al rechazar el reemplazo tampoco se puede enviar el archivo anterior por accidente.
+    if (!error || file) onFile(error ? null : f);
   }
 
-  return (
-    <div
-      role="button"
-      tabIndex={0}
+  return <div
+    onDragOver={e => { e.preventDefault(); setDragging(true); }}
+    onDragLeave={() => setDragging(false)}
+    onDrop={e => {
+      e.preventDefault();
+      setDragging(false);
+      const f = e.dataTransfer.files?.[0];
+      if (f) pick(f);
+    }}
+    className={`flex min-w-0 items-center rounded-xl border-2 border-dashed text-sm transition-colors ${
+      dragging ? "border-primary bg-primary/5" : "border-slate-300 bg-white hover:border-primary"
+    }`}>
+    <input ref={inputRef} id={id} type="file" accept={accept} className="hidden"
+      onChange={e => pick(e.target.files?.[0] ?? null)} />
+    <button type="button" className="min-w-0 flex-1 rounded-xl px-4 py-6"
       aria-label={file ? `Archivo seleccionado: ${file.name}` : "Subir archivo"}
-      onClick={() => inputRef.current?.click()}
-      onKeyDown={(e) => {
-        if (e.key === "Enter" || e.key === " ") {
-          e.preventDefault();
-          inputRef.current?.click();
-        }
-      }}
-      onDragOver={(e) => {
-        e.preventDefault();
-        setDragging(true);
-      }}
-      onDragLeave={() => setDragging(false)}
-      onDrop={(e) => {
-        e.preventDefault();
-        setDragging(false);
-        const f = e.dataTransfer.files?.[0];
-        if (f) pick(f);
-      }}
-      className={`flex cursor-pointer items-center justify-center rounded-xl border-2 border-dashed px-4 py-6 text-sm transition-colors ${
-        dragging
-          ? "border-primary bg-primary/5"
-          : "border-zinc-200 bg-white hover:border-zinc-400 hover:bg-zinc-50"
-      }`}
-    >
-      <input
-        ref={inputRef}
-        id={id}
-        type="file"
-        accept={accept}
-        className="hidden"
-        // Un clic en el <Label htmlFor> externo dispara un click sintético sobre
-        // este input, que BURBUJEA hasta el div contenedor y re-abría el diálogo
-        // (doble apertura). Cortamos la propagación aquí.
-        onClick={(e) => e.stopPropagation()}
-        onChange={(e) => pick(e.target.files?.[0] ?? null)}
-      />
-      {file ? (
-        <div className="flex w-full items-center gap-2 text-zinc-800">
-          <FileText size={16} className="shrink-0 text-zinc-500" />
-          <span className="truncate font-medium">{file.name}</span>
-          <span className="text-xs text-zinc-500">
-            {(file.size / 1024).toFixed(0)} KB
-          </span>
-          <button
-            type="button"
-            aria-label="Quitar archivo"
-            className="ml-auto rounded p-1 text-zinc-500 hover:bg-zinc-100 hover:text-zinc-700"
-            onClick={(e) => {
-              e.stopPropagation();
-              if (inputRef.current) inputRef.current.value = "";
-              onFile(null);
-            }}
-          >
-            <X size={14} />
-          </button>
-        </div>
-      ) : (
-        <div className="flex flex-col items-center gap-1 text-zinc-500">
-          <UploadCloud size={20} className="text-zinc-500" />
-          <span>
-            Arrastra el archivo aquí o <span className="font-medium text-zinc-800">haz clic para elegirlo</span>
-          </span>
-          {rejected ? (
-            <span role="alert" className="text-xs text-red-600">{rejected}</span>
-          ) : (
-            hint && <span className="text-xs text-zinc-500">{hint}</span>
-          )}
-        </div>
-      )}
-    </div>
-  );
+      onClick={() => inputRef.current?.click()}>
+      {file ? <span className="flex items-center gap-2 text-slate-800">
+        <FileText size={16} className="shrink-0 text-primary" />
+        <span className="truncate font-medium">{file.name}</span>
+        <span className="shrink-0 text-xs text-slate-600">{(file.size / 1024).toFixed(0)} KB</span>
+      </span> : <span className="flex flex-col items-center gap-2 text-slate-600">
+        <UploadCloud size={24} className="text-primary" />
+        <span>Arrastra el archivo aquí o <span className="font-semibold text-primary">haz clic para elegirlo</span></span>
+        {rejected ? <span role="alert" className="text-xs text-red-700">{rejected}</span>
+          : hint && <span className="max-w-sm text-xs leading-5">{hint}</span>}
+      </span>}
+    </button>
+    {file && <button type="button" aria-label="Quitar archivo" className="mr-2 rounded p-3 text-slate-600 hover:bg-slate-100"
+      onClick={() => pick(null)}><X size={16} /></button>}
+  </div>;
 }

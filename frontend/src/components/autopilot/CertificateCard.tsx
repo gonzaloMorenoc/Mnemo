@@ -15,9 +15,9 @@ import { VerdictBadge } from "@/components/ui/verdict-badge";
 import type { Certificate, ExecutionManifest } from "@/lib/api/types";
 
 export function CertificateCard({ runId }: { runId: string }) {
-  const { accessToken } = useAuth();
+  const { accessToken, user } = useAuth();
   const qc = useQueryClient();
-  const key = ["certificate", runId];
+  const key = ["certificate", runId, user?.id];
   const query = useQuery({
     queryKey: key,
     queryFn: () => getCertificate(accessToken!, runId),
@@ -26,11 +26,17 @@ export function CertificateCard({ runId }: { runId: string }) {
   });
   const generate = useMutation({
     mutationFn: () => generateCertificate(accessToken!, runId),
-    onSuccess: () => { toast.success("Acta generada y firmada."); qc.invalidateQueries({ queryKey: key }); },
+    onSuccess: () => {
+      toast.success("Acta generada y firmada.");
+      for (const queryKey of [["certificate", runId], ["briefing", runId], ["brain"], ["runs"]]) {
+        void qc.invalidateQueries({ queryKey });
+      }
+    },
     onError: (e: Error) => toast.error(e.message),
   });
 
   const cert = query.data;
+  const failed = query.isError && !("status" in query.error && query.error.status === 404);
 
   // Guarda el share con el que se generó el enlace junto al enlace mismo:
   // si llega un acta nueva (otro cert.share), la comparación de abajo deja
@@ -65,20 +71,24 @@ export function CertificateCard({ runId }: { runId: string }) {
 
   return (
     <Card className="space-y-3 p-5">
-      <div className="flex items-center justify-between">
-        <h2 className="flex items-center gap-1 text-sm font-medium text-zinc-700">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h2 className="flex items-center gap-1 text-base font-semibold">
           Acta de aseguramiento (certificado firmado)
           <InfoTooltip term="certificado" />
         </h2>
-        <Button size="sm" variant="ghost" disabled={generate.isPending} onClick={() => generate.mutate()}>
+        <Button size="sm" variant="ghost" disabled={generate.isPending || query.isPending || failed} onClick={() => generate.mutate()}>
           {generate.isPending ? "Firmando…" : "Generar acta"}
         </Button>
       </div>
       <p className="text-xs text-zinc-500">
-        Paso 3 — el resultado firmado: sella criptográficamente el veredicto del run;
-        cualquiera puede comprobarla en «Verificar acta», sin cuenta.
+        Cualquiera puede comprobar la firma del veredicto en «Verificar acta» sin crear una cuenta.
       </p>
-      {cert ? (
+      {query.isPending ? <p role="status">Buscando acta…</p> : failed ? (
+        <div role="alert" className="space-y-2 text-sm">
+          <p>No se pudo consultar el acta.</p>
+          <Button size="sm" variant="outline" onClick={() => query.refetch()}>Reintentar</Button>
+        </div>
+      ) : cert ? (
         <div className="space-y-1 text-sm text-zinc-600">
           <div className="flex items-center gap-2">
             <VerdictBadge verdict={cert.verdict} />

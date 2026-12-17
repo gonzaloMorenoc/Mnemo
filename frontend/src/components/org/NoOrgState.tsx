@@ -11,7 +11,7 @@ import { z } from "zod";
 import { useAuth } from "@/components/providers/auth-provider";
 import { useActiveOrg } from "@/components/providers/org-provider";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Atlas } from "@/components/brain/Atlas";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { createOrganization, joinOrganization } from "@/lib/api/endpoints";
@@ -72,21 +72,21 @@ function OrgActionCard(props: OrgActionCardProps) {
   const errorText = fieldError ?? (mutation.isError ? mutation.error.message : null);
 
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle className="flex items-center gap-2 text-base">
-          <props.icon size={18} aria-hidden />
+    <section className="flex min-w-0 flex-col gap-5 border-t border-slate-300 pt-6">
+      <div>
+        <h2 className="flex items-center gap-3 font-display text-[27px] font-semibold leading-tight tracking-tight">
+          <props.icon size={21} className="mb-1 shrink-0 text-primary" aria-hidden />
           {props.title}
-        </CardTitle>
-        <CardDescription>{props.description}</CardDescription>
-      </CardHeader>
-      <CardContent>
+        </h2>
+        <p className="mt-2 text-sm leading-6 text-slate-600">{props.description}</p>
+      </div>
+      <div className="mt-auto">
         <form className="space-y-3" noValidate onSubmit={form.handleSubmit((v) => mutation.mutate(v))}>
           <div className="space-y-1.5">
             <Label htmlFor={fieldId}>{props.label}</Label>
             <Input
               id={fieldId}
-              placeholder={props.placeholder}
+              placeholder={props.placeholder} className="rounded-lg text-base"
               aria-invalid={Boolean(errorText)}
               aria-describedby={errorText ? errorId : undefined}
               {...form.register("value")}
@@ -101,8 +101,8 @@ function OrgActionCard(props: OrgActionCardProps) {
             {mutation.isPending ? props.pendingLabel : props.submitLabel}
           </Button>
         </form>
-      </CardContent>
-    </Card>
+      </div>
+    </section>
   );
 }
 
@@ -112,20 +112,22 @@ function OrgActionCard(props: OrgActionCardProps) {
  */
 export function NoOrgState() {
   return (
-    <div className="mx-auto max-w-3xl space-y-6">
-      <div>
-        <h1 className="text-2xl font-semibold tracking-tight text-zinc-900">Bienvenido a Mnemo</h1>
-        <p className="mt-1 text-sm text-zinc-600">
-          Para empezar necesitas un espacio de trabajo: la organización de tu consultora o de tu
-          equipo de QA. Ahí vivirán tus proyectos, sus ejecuciones y lo que el equipo sabe de
-          ellos.
-        </p>
-      </div>
-      <div className="grid gap-4 md:grid-cols-2">
+    <div className="mx-auto max-w-5xl space-y-9 py-3">
+      <header className="grid items-center gap-4 rounded-xl border border-[#d1dfff] bg-[#e9efff] p-6 sm:grid-cols-[1fr_30%] sm:p-9">
+        <div>
+          <p className="font-mono text-[11px] uppercase tracking-[.15em] text-primary">Primeros pasos</p>
+          <h1 className="text-2xl">Bienvenido a Mnemo</h1>
+          <p className="max-w-[52ch] text-sm leading-6 text-slate-700">
+            Elige dónde trabajarás. Cada organización reúne los proyectos, las pruebas y las decisiones que compartes con tu equipo.
+          </p>
+        </div>
+        <div className="hidden sm:block"><Atlas /></div>
+      </header>
+      <div className="grid gap-9 lg:grid-cols-2 lg:gap-16">
         <OrgActionCard
           icon={Building2}
           title="Crear organización"
-          description="Tu cuenta será la propietaria y podrás invitar al equipo."
+          description="Si empiezas desde cero, crea un espacio propio. Podrás invitar al equipo después."
           label="Nombre de tu organización"
           placeholder="p. ej. QA de Acme"
           submitLabel="Crear organización"
@@ -137,7 +139,7 @@ export function NoOrgState() {
         <OrgActionCard
           icon={Users}
           title="Unirme a la de mi equipo"
-          description="Pide el código de invitación a quien administre la organización."
+          description="Si tu equipo ya usa Mnemo, pide el código de invitación a quien administra la organización."
           label="Código de invitación"
           placeholder="AB12CD"
           submitLabel="Unirme con un código"

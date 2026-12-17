@@ -1,0 +1,44 @@
+.workspace { overflow-wrap: anywhere; }
+.tools, .status, .search, .switcher, .legend, .legend > span, .entry, .pager, .workspace button, .workspace a {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+.tools, .status { flex-wrap: wrap; justify-content: space-between; gap: 12px; }
+.search { padding-inline: 14px; background: white; border: 1px solid #bec9dd; border-radius: 8px; flex: 1 1 250px; max-width: 480px; }
+.search input { font: inherit; font-size: 14px; width: 100%; min-width: 0; height: 40px; outline: 0; }
+.search:focus-within, .workspace button:focus-visible { outline: 3px solid #5477d8; outline-offset: 3px; }
+.switcher { padding: 3px; border: 1px solid #d5dce7; border-radius: 9px; background: white; gap: 3px; }
+.switcher button, .clear, .pager button { padding: 7px 12px; font-size: 13px; font-weight: 650; color: #435377; border-radius: 6px; }
+.switcher button[aria-pressed=true], .clear, .pager button:enabled:hover { background: #e6edff; color: var(--primary); }
+.status { min-height: 48px; margin-block: 4px; justify-content: flex-start; font-size: 13px; color: #526179; }
+.status a { font-weight: 700; color: var(--primary); }
+.pager { margin-left: auto; font-size: 13px; font-variant-numeric: tabular-nums; }
+.pager button:disabled { opacity: .4; }
+.map { border: 1px solid #d5e0fd; border-radius: 12px; background: #edf2ff; overflow: hidden; }
+.legend { justify-content: space-between; padding: 15px 7%; color: #304468; font: 600 11px/1.5 var(--font-mono-loaded), monospace; text-transform: uppercase; letter-spacing: .1em; }
+.canvas { height: clamp(400px, 51vh, 590px); }
+.canvas :global(.react-flow__handle) { opacity: 0; }
+.canvas :global(.react-flow__controls) { box-shadow: none; border: 1px solid #c7d3e6; border-radius: 7px; overflow: hidden; }
+.canvas :global(.react-flow__controls-button) { width: 32px; height: 32px; justify-content: center; color: #28449a; }
+/* React Flow desactiva el puntero del contenedor si se deshabilita arrastrar y seleccionar. */
+.entry { pointer-events: auto; touch-action: manipulation; width: 230px; height: 60px; padding: 8px 13px; background: white; border: 1px solid #94abea; border-radius: 7px; font-size: 14px; color: #142a63; line-height: 1.24; text-align: left; }
+.entry[data-kind=domain] { width: 174px; height: 52px; border-color: #2443af; background: #2443af; color: white; }
+.entry[data-kind=defect] { width: 202px; background: #fff3ef; border-color: #e39b87; color: #892812; }
+.entry strong { overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.entry small, .list small { color: #4c6090; font-size: 11px; }
+.entry[aria-pressed=true], .entry:hover { outline: 2px solid #2b4fd2; outline-offset: 3px; }
+.symbol { display: inline-block; flex: none; width: 9px; height: 9px; border: 2px solid #476de8; border-radius: 50%; }
+[data-kind=domain] > .symbol { background: #2443af; border-color: #2443af; border-radius: 1px; }
+.entry[data-kind=domain] .symbol { background: white; border-color: white; }
+[data-kind=defect] > .symbol { background: #cf4a31; border-color: #cf4a31; rotate: 45deg; border-radius: 1px; }
+.list button { overflow-wrap: anywhere; width: 100%; text-align: left; padding: 10px 12px; gap: 14px; font-size: 14px; border-top: 1px solid #d5dce7; }
+.list button:hover, .list button[aria-pressed=true] { background: #e9efff; }
+@media (max-width: 540px) {
+  .legend { padding-inline: 12px; font-size: 10px; }
+  .search input { font-size: 16px; }
+  .search { max-width: none; }
+  .status { padding-block: 10px; }
+  .switcher { width: 100%; }
+  .switcher button { flex: 1; justify-content: center; }
+}

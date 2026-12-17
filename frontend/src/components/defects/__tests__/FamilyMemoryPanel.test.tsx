@@ -60,3 +60,10 @@ describe("FamilyMemoryPanel (memoria en el flujo)", () => {
       }));
   });
 });
+
+it("impide proponer una lección duplicada si falla la lectura", async () => {
+  vi.mocked(endpoints.listKnowledge).mockRejectedValueOnce(new Error("sin conexión"));
+  renderPanel();
+  expect(await screen.findByRole("alert")).toHaveTextContent("No se pudo consultar la memoria");
+  expect(screen.queryByRole("button", { name: /proponer/i })).toBeNull();
+});

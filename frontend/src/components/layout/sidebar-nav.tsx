@@ -1,5 +1,6 @@
 "use client";
 
+import { Brand } from "./brand";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { X } from "lucide-react";
@@ -20,12 +21,7 @@ export function SidebarNav({ mobile = false, onClose }: SidebarNavProps) {
     <div className="flex h-full flex-col">
       <div className="flex min-h-16 items-center justify-between px-6">
         <Link href="/app" className="flex items-center gap-2.5" onClick={onClose}>
-          <svg width="32" height="32" viewBox="0 0 34 32" aria-hidden="true">
-            <path fill="#142a89" d="M1 7 9 2v22l-8 5Zm12 0 8-5v22l-8 5Zm12 0 8-5v22l-8 5Z" />
-            <path fill="#395cf3" d="m9 2 8 5v16l-8-5Zm12 0 8 5v16l-8-5Z" />
-            <path fill="#8ca7ff" d="m9 2 8 5-4 2.5-8-5Zm12 0 8 5-4 2.5-8-5Z" />
-          </svg>
-          <span className="text-[22px] font-extrabold tracking-[-.055em] text-[#162343]">Mnemo</span>
+          <Brand />
         </Link>
         {mobile && (
           <Button variant="ghost" size="icon" onClick={onClose} aria-label="Cerrar menú">

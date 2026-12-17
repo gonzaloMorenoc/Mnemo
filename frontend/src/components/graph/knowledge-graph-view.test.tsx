@@ -14,13 +14,15 @@
 // Mock CSS import before any component code runs
 vi.mock("@xyflow/react/dist/style.css", () => ({}));
 
-import { render, screen } from "@testing-library/react";
-import { beforeAll, describe, expect, it, vi } from "vitest";
+import { render, screen, fireEvent, cleanup } from "@testing-library/react";
+import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 
 import type { Graph } from "@/lib/api/types";
 import { KnowledgeGraphView } from "./knowledge-graph-view";
 
 // ─── jsdom shims required by react-flow ─────────────────────────────────────
+
+afterEach(cleanup);
 
 beforeAll(() => {
   // ResizeObserver shim
@@ -125,4 +127,27 @@ describe("KnowledgeGraphView", () => {
     const liveRegion = document.querySelector('[aria-live="polite"]');
     expect(liveRegion).not.toBeNull();
   });
+});
+
+it("permite buscar en lista, seguir el linaje y quitar el foco", () => {
+  const graph: Graph = {
+    nodes: [
+      { id: "p", type: "domain", label: "Pagos" },
+      { id: "k", type: "knowledge", label: "Idempotencia" },
+      { id: "a&b", type: "defect", label: "Reembolso doble" },
+    ],
+    edges: [
+      { source: "k", target: "p", relation: "pertenece" },
+      { source: "k", target: "a&b", relation: "documenta" },
+    ],
+  };
+  const page = render(<KnowledgeGraphView graph={graph} />);
+  fireEvent.click(page.getByRole("button", { name: "Lista" }));
+  fireEvent.change(page.getByRole("searchbox"), { target: { value: "reembolso" } });
+  expect(page.getByText("1 coincidencia")).toBeInTheDocument();
+  fireEvent.click(page.getByRole("button", { name: /Reembolso doble/ }));
+  expect(page.getByRole("link", { name: "Ver linaje" })).toHaveAttribute("href", "/app/defects?family=a%26b");
+  expect(page.getByText("1 conexión")).toBeInTheDocument();
+  fireEvent.click(page.getByRole("button", { name: "Quitar foco" }));
+  expect(page.queryByRole("link", { name: "Ver linaje" })).toBeNull();
 });

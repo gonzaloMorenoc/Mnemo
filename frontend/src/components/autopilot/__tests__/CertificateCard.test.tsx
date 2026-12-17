@@ -136,3 +136,15 @@ describe("CertificateCard enlace de verificación", () => {
     expect(screen.queryByLabelText(/enlace de verificación/i)).toBeNull();
   });
 });
+
+it("distingue la ausencia de acta de un fallo de consulta", async () => {
+  vi.mocked(getCertificate).mockRejectedValueOnce(Object.assign(new Error(), { status: 503 }));
+  const view = renderWithClient(<CertificateCard runId="r1" />);
+  expect(await screen.findByRole("alert")).toHaveTextContent("No se pudo consultar el acta");
+  expect(screen.getByRole("button", { name: "Generar acta" })).toBeDisabled();
+  view.unmount();
+  vi.mocked(getCertificate).mockRejectedValueOnce(Object.assign(new Error(), { status: 404 }));
+  renderWithClient(<CertificateCard runId="r2" />);
+  expect(await screen.findByText(/Aún no hay acta/)).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Generar acta" })).toBeEnabled();
+});

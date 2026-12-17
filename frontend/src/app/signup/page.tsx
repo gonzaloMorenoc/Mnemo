@@ -82,62 +82,54 @@ export default function SignupPage() {
   const pendingConfirmation = mutation.isSuccess && !mutation.data.session;
 
   return (
-    <main className="mx-auto flex min-h-screen w-full max-w-6xl items-center px-4 py-8 sm:px-6">
-      <div className="w-full space-y-8">
-        <Link href="/" className="inline-flex text-sm font-semibold text-zinc-700 hover:text-zinc-900">
-          ← Volver al inicio
-        </Link>
-
-        <AuthCard
-          title="Crear cuenta"
-          description="Empieza a guardar la memoria de QA de tus proyectos con Mnemo."
-          footerText="¿Ya tienes cuenta?"
-          footerLinkHref="/login"
-          footerLinkLabel="Iniciar sesión"
-        >
-          {!configured ? (
-            <SupabaseNotConfigured />
-          ) : pendingConfirmation ? (
-            <ConfirmEmailNotice email={mutation.data.email} />
-          ) : (
-            <form className="space-y-4" noValidate onSubmit={form.handleSubmit((values) => mutation.mutate(values))}>
-              <BackendWarmup />
-              <FormField
-                id="email"
-                label="Email"
-                type="email"
-                autoComplete="email"
-                registration={form.register("email")}
-                error={errors.email?.message}
-              />
-              <FormField
-                id="password"
-                label="Contraseña"
-                type="password"
-                autoComplete="new-password"
-                registration={form.register("password")}
-                error={errors.password?.message}
-              />
-              <FormField
-                id="confirmPassword"
-                label="Repite la contraseña"
-                type="password"
-                autoComplete="new-password"
-                registration={form.register("confirmPassword")}
-                error={errors.confirmPassword?.message}
-              />
-              {mutation.isError && (
-                <p role="alert" className="text-sm text-red-700">
-                  {mutation.error.message}
-                </p>
-              )}
-              <Button className="w-full" type="submit" disabled={mutation.isPending}>
-                {mutation.isPending ? "Creando la cuenta…" : "Crear cuenta"}
-              </Button>
-            </form>
+    <AuthCard
+      title="Crear cuenta"
+      description="Empieza a guardar la memoria de QA de tus proyectos con Mnemo."
+      footerText="¿Ya tienes cuenta?"
+      footerLinkHref="/login"
+      footerLinkLabel="Iniciar sesión"
+    >
+      {!configured ? (
+        <SupabaseNotConfigured />
+      ) : pendingConfirmation ? (
+        <ConfirmEmailNotice email={mutation.data.email} />
+      ) : (
+        <form className="space-y-4" noValidate onSubmit={form.handleSubmit((values) => mutation.mutate(values))}>
+          <BackendWarmup />
+          <FormField
+            id="email"
+            label="Email"
+            type="email"
+            autoComplete="email"
+            registration={form.register("email")}
+            error={errors.email?.message}
+          />
+          <FormField
+            id="password"
+            label="Contraseña"
+            type="password"
+            autoComplete="new-password"
+            registration={form.register("password")}
+            error={errors.password?.message}
+          />
+          <FormField
+            id="confirmPassword"
+            label="Repite la contraseña"
+            type="password"
+            autoComplete="new-password"
+            registration={form.register("confirmPassword")}
+            error={errors.confirmPassword?.message}
+          />
+          {mutation.isError && (
+            <p role="alert" className="text-sm text-red-700">
+              {mutation.error.message}
+            </p>
           )}
-        </AuthCard>
-      </div>
-    </main>
+          <Button className="w-full" type="submit" disabled={mutation.isPending}>
+            {mutation.isPending ? "Creando la cuenta…" : "Crear cuenta"}
+          </Button>
+        </form>
+      )}
+    </AuthCard>
   );
 }

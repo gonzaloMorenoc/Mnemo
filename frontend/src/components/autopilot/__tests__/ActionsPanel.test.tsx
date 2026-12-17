@@ -152,3 +152,11 @@ describe("ActionsPanel", () => {
     expect(tooltipBtn).toBeInTheDocument();
   });
 });
+
+it("evita proponer acciones sin saber cuáles existen", async () => {
+  vi.mocked(getActions).mockRejectedValueOnce(new Error("offline"));
+  renderWithClient(<ActionsPanel orgId="org" runId="r1" />);
+  expect(await screen.findByRole("alert")).toHaveTextContent("No se pudieron cargar las acciones");
+  expect(screen.getByRole("button", { name: "Proponer acciones" })).toBeDisabled();
+  expect(screen.queryByText(/Sin acciones/)).toBeNull();
+});

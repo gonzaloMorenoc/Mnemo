@@ -36,8 +36,8 @@ export function GateCard({ runId }: { runId: string }) {
 
   return (
     <Card className="space-y-3 p-5">
-      <div className="flex items-center justify-between">
-        <h2 className="flex items-center gap-1 text-sm font-medium text-zinc-700">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h2 className="flex items-center gap-1 text-base font-semibold">
           Gate (check run)
           <InfoTooltip term="gate" />
         </h2>
@@ -46,7 +46,7 @@ export function GateCard({ runId }: { runId: string }) {
         </Button>
       </div>
       {result ? (
-        <div className="flex items-center gap-2 text-sm text-zinc-600">
+        <div className="flex flex-wrap items-center gap-2 text-sm text-zinc-600">
           <Badge className={CONCLUSION_STYLE[result.conclusion] ?? CONCLUSION_STYLE.neutral}>
             {CONCLUSION_LABEL[result.conclusion] ?? result.conclusion}
           </Badge>

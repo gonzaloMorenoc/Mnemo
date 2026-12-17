@@ -42,6 +42,7 @@ export interface DefectFamilyResponse {
 
 export interface FailureRef {
   id: string;
+  run_id?: string | null;
   test_name: string;
   error_type: string | null;
   project: string;
