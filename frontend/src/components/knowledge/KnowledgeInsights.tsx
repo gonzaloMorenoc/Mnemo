@@ -19,7 +19,7 @@ const states = {
 const card = "space-y-3 rounded-xl border border-zinc-200 bg-white p-4 text-sm break-words";
 const action = "text-sm font-medium text-blue-700 underline underline-offset-2";
 
-function ReviewSource({ source, orgId, token }: { source: KnowledgeReference; orgId: string; token: string }) {
+export function ReviewSource({ source, orgId, token }: { source: KnowledgeReference; orgId: string; token: string }) {
   const [open, setOpen] = useState(false);
   const qc = useQueryClient();
   const query = useQuery({
@@ -29,7 +29,7 @@ function ReviewSource({ source, orgId, token }: { source: KnowledgeReference; or
   });
   const refresh = () => {
     setOpen(false);
-    for (const key of ["knowledge-insights", "knowledge-browse", "review-item"]) {
+    for (const key of ["knowledge-insights", "knowledge-browse", "review-item", "brain"]) {
       void qc.invalidateQueries({ queryKey: [key, orgId] });
     }
   };

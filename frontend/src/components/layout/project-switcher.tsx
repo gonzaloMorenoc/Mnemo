@@ -24,7 +24,7 @@ export function ProjectSwitcher() {
     >
       <SelectTrigger
         aria-label="Proyecto"
-        className="h-8 max-w-[30vw] rounded-lg px-2 text-sm [&>span]:truncate"
+        className="h-8 w-fit max-w-[30vw] rounded-lg px-2 text-sm [&>span]:truncate"
       >
         <FolderKanban size={14} className="mr-1 shrink-0 text-zinc-500" aria-hidden />
         <SelectValue />

@@ -48,6 +48,7 @@ llega, con la fuente citada. Pensada para consultoras de QA con varios clientes.
 
 | Capacidad | Módulo | Página |
 |---|---|---|
+| **Project Brain** — lagunas priorizadas, último resultado por prueba y ensayos de relevo con revisión independiente y seguimiento de bloqueos | [Guía del piloto](docs/functional/project-brain.md) | `/app/brain` |
 | **Continuidad** — índice por proyecto (4 dimensiones, recalculable) + acta de traspaso firmada | `src/continuity/` | `/app/continuity` |
 | **Memoria del proyecto** — 11 tipos de conocimiento, búsqueda semántica unificada con el Defect DNA, propuestas de la IA tras cada ingesta, importación de Confluence por secciones | `src/knowledge/` | `/app/knowledge` |
 | **Onboarding** — resumen de dominio, ruta de aprendizaje y preguntas a la memoria con citas | `src/onboarding/` | `/app/onboarding` |

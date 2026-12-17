@@ -226,6 +226,27 @@ El gate publica `failure` para `no-apto` y `sin_confirmar`, `neutral` para `apto
 
 ---
 
+## Project Brain y ensayos de relevo
+
+Requiere la migración `041_handover_drills.sql`. Ambas rutas reciben `org_id` (UUID) y `project` (clave de un proyecto activo, hasta 300 caracteres) en la consulta. La sesión identifica a la persona. Las escrituras se registran en PostgreSQL y el cliente vuelve a consultar el panel.
+
+| Método | Ruta | Respuesta | Auth |
+|---|---|---|---|
+| `GET` | `/v2/brain` | Índice, pruebas observadas, señales priorizadas, referencias, tareas sugeridas, ensayos visibles y bloqueos | JWT + miembro de la organización |
+| `POST` | `/v2/brain/drills` | `{"ok":true}` | JWT y rol según la acción |
+
+El cuerpo JSON usa el discriminador `action`. Un usuario con rol `viewer` solo tiene lectura. Por proyecto, cada participante puede tener un único ensayo en borrador o enviado. Las modificaciones del ensayo exigen el par `drill_id` y `version` devuelto por el panel. El servidor bloquea la fila y comprueba la versión antes de aplicar cambios.
+
+| Acción | Datos y reglas |
+|---|---|
+| `start` | Sin campos adicionales. El servidor genera de una a cinco tareas del proyecto. |
+| `save` o `submit` | El participante envía `answers` en el orden de las tareas. Cada respuesta incluye `outcome` (independent, assisted o blocked), `minutes` (1–1440), `interventions` (0–100) y `note` (1–800 caracteres). Solo al guardar se admiten entradas nulas para tareas pendientes. |
+| `discard` o `withdraw` | El participante elimina su borrador o recupera como borrador un ensayo que sigue pendiente de revisión. |
+| `validate` o `return` | Otro owner/admin revisa el envío con `feedback` de 1–800 caracteres. Validar cierra el ensayo y crea un bloqueo por cada tarea bloqueada. Devolver permite editar y reenviar. |
+| `resolve` | Owner/admin envía `drill_id`, `task_index` (desde cero), `item_id` y `revision` de la ficha activa del proyecto que documenta la solución. El cierre se verifica contra esa revisión y un bloqueo todavía abierto. |
+
+Errores específicos de estas rutas incluyen 403 por rol o transición prohibida, 404 por recurso fuera de alcance, 409 por conflicto de versión o estado, 422 por formato y 502 ante un fallo de PostgreSQL. [Procedimiento, visibilidad y límites](../functional/project-brain.md).
+
 ## Continuidad y acta de traspaso
 
 | Método | Ruta | Descripción | Auth |
@@ -426,4 +447,4 @@ Rutas del backend **sin proxy** en Next:
 - Por diseño (las llama el CI, no el navegador): `POST /v2/ci/webhook`, `POST /v2/ci/ingest`.
 - Con JWT, hoy «solo backend»: `POST /v2/triage/run/{run_id}/resolve`, `GET /v2/certificates/{run_id}/html` y `POST /v2/defects/ask`.
 
-Páginas frontend: `/verify` (pública) · `/app` · `/app/assurance` · `/app/autopilot` · `/app/calibration` · `/app/continuity` · `/app/defects` · `/app/graph` · `/app/guia` · `/app/integrations` · `/app/knowledge` · `/app/onboarding` · `/app/org` · `/app/settings` · `/app/test-plan` · `/app/verify`.
+Páginas frontend: `/verify` (pública) · `/app` · `/app/assurance` · `/app/autopilot` · `/app/brain` · `/app/calibration` · `/app/continuity` · `/app/defects` · `/app/graph` · `/app/guia` · `/app/integrations` · `/app/knowledge` · `/app/onboarding` · `/app/org` · `/app/settings` · `/app/test-plan` · `/app/verify`.

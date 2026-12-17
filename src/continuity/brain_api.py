@@ -1,0 +1,89 @@
+"""Panel y comandos de relevo. La identidad siempre procede de la sesión."""
+from typing import Annotated, Literal
+from uuid import UUID
+
+import psycopg
+from fastapi import APIRouter, Body, Depends, HTTPException, Query
+from pydantic import BaseModel, ConfigDict, Field, model_validator
+
+from src.continuity import drills
+from src.security import AuthenticatedUser, get_current_user
+
+router = APIRouter(prefix="/brain")
+
+
+class StrictModel(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+
+
+class Start(StrictModel):
+    action: Literal["start"]
+
+
+class Existing(StrictModel):
+    drill_id: UUID
+    version: int = Field(ge=1, strict=True)
+
+
+class Revert(Existing):
+    action: Literal["discard", "withdraw"]
+
+
+class Answer(StrictModel):
+    outcome: Literal["independent", "assisted", "blocked"]
+    note: str = Field(min_length=1, max_length=800)
+    minutes: int = Field(ge=1, le=1440, strict=True)
+    interventions: int = Field(ge=0, le=100, strict=True)
+
+    @model_validator(mode="after")
+    def consistent(self):
+        if self.outcome == "independent" and self.interventions:
+            raise ValueError("Una tarea autónoma no admite intervenciones")
+        if self.outcome == "assisted" and not self.interventions:
+            raise ValueError("Indica cuántas intervenciones hubo")
+        return self
+
+
+class Record(Existing):
+    action: Literal["save", "submit"]
+    answers: list[Answer | None] = Field(min_length=1, max_length=5)
+
+
+class Review(Existing):
+    action: Literal["return", "validate"]
+    feedback: str = Field(min_length=1, max_length=800)
+
+
+class Resolve(StrictModel):
+    action: Literal["resolve"]
+    drill_id: UUID
+    task_index: int = Field(ge=0, le=4, strict=True)
+    item_id: UUID
+    revision: int = Field(ge=1, strict=True)
+
+
+def _execute(fn, **params):
+    try:
+        return fn(**params)
+    except drills.Conflict as exc:
+        raise HTTPException(409, str(exc)) from exc
+    except PermissionError as exc:
+        raise HTTPException(403, "Acción no permitida para este usuario o estado") from exc
+    except drills.Unavailable as exc:
+        raise HTTPException(404, "Proyecto o ensayo no disponible") from exc
+    except psycopg.Error as exc:
+        raise HTTPException(502, "No se pudo consultar o guardar el ensayo") from exc
+
+
+@router.get("")
+def brain(org_id: UUID, project: str = Query(min_length=1, max_length=300),
+          user: AuthenticatedUser = Depends(get_current_user)):
+    return _execute(drills.dashboard, org_id=str(org_id), project=project, user_id=user.user_id)
+
+
+@router.post("/drills")
+def record(command: Annotated[Start | Revert | Record | Review | Resolve, Body(discriminator="action")],
+           org_id: UUID, project: str = Query(min_length=1, max_length=300),
+           user: AuthenticatedUser = Depends(get_current_user)):
+    _execute(drills.change, org_id=str(org_id), project=project, user_id=user.user_id, command=command)
+    return {"ok": True}

@@ -1,0 +1,163 @@
+"""Ensayos privados del participante, revisados por otra persona de la organización."""
+from psycopg.types.json import Jsonb
+
+from src.continuity.brain import snapshot
+from src.db.pool import get_pool
+
+ADMINS = {"admin", "owner"}
+
+
+class Unavailable(LookupError):
+    pass
+
+
+class Conflict(Exception):
+    pass
+
+
+def _role(cur, user_id, org_id, project):
+    cur.execute("""
+        select m.role from public.projects p join public.memberships m on m.org_id=p.org_id
+        where p.org_id=%s and p.key=%s and p.archived_at is null and m.user_id=%s
+    """, (org_id, project, user_id))
+    row = cur.fetchone()
+    if not row:
+        raise Unavailable
+    return row["role"]
+
+
+def metrics(answers):
+    independent = sum(a["outcome"] == "independent" for a in answers)
+    return dict(independent=independent, total=len(answers),
+                autonomy=round(100 * independent / len(answers)),
+                minutes=sum(a["minutes"] for a in answers),
+                interventions=sum(a["interventions"] for a in answers),
+                blocked=sum(a["outcome"] == "blocked" for a in answers))
+
+
+def dashboard(*, org_id, project, user_id):
+    with get_pool().connection() as conn, conn.cursor() as cur:
+        cur.execute("set transaction isolation level repeatable read, read only")
+        role = _role(cur, user_id, org_id, project)
+        report = snapshot(cur, org_id=org_id, project=project, user_id=user_id)
+        scope = dict(org=org_id, project=project, user=user_id, admin=role in ADMINS)
+        # Los borradores solo son visibles para su autor. La cola de revisión
+        # y el historial tienen límites independientes para no ocultar el ensayo propio.
+        cur.execute("""
+            with visible as (
+                select d.id, d.version, d.state, d.tasks, d.answers, d.feedback, d.started_at,
+                       d.submitted_at, d.reviewed_at, d.participant=%(user)s as mine,
+                       coalesce(nullif(p.display_name,''), left(d.participant::text,8)) as participant,
+                       coalesce(nullif(r.display_name,''), left(d.reviewer::text,8)) as reviewer
+                from public.handover_drills d
+                left join public.profiles p on p.user_id=d.participant
+                left join public.profiles r on r.user_id=d.reviewer
+                where d.org_id=%(org)s and d.project=%(project)s
+                  and (d.participant=%(user)s or (%(admin)s and d.state<>'draft'))
+            )
+            (select * from visible where mine and state<>'validated')
+            union all
+            (select * from visible where not mine and state='submitted' order by submitted_at, id limit 10)
+            union all
+            (select * from visible where state='validated' order by reviewed_at desc, id limit 10)
+        """, scope)
+        drills = cur.fetchall()
+        for drill in drills:
+            if drill["state"] == "validated":
+                drill["metrics"] = metrics(drill["answers"])
+        cur.execute("""
+            select d.id as drill_id, b.task_index, d.tasks->b.task_index as task,
+                   d.answers->b.task_index->>'note' as note, count(*) over() as total
+            from public.handover_blockers b join public.handover_drills d on d.id=b.drill_id
+            where d.org_id=%(org)s and d.project=%(project)s
+              and (d.participant=%(user)s or %(admin)s)
+              and not exists (
+                  select 1 from public.qa_knowledge k where k.id=b.knowledge_id
+                    and k.org_id=d.org_id and k.project=d.project and k.status='activo'
+                    and k.kind not in ('contacto','dato_prueba'))
+            order by d.reviewed_at, d.id, b.task_index limit 20
+        """, scope)
+        blockers = cur.fetchall()
+        return {**report, "role": role, "drills": drills, "blockers": blockers,
+                "blocker_count": blockers[0]["total"] if blockers else 0}
+
+
+def _resolve(cur, drill_id, org_id, project, user_id, command):
+    cur.execute("""
+        update public.handover_blockers b
+        set knowledge_id=k.id, knowledge_revision=k.revision, resolved_by=%s, resolved_at=now()
+        from public.qa_knowledge k
+        where b.drill_id=%s and b.task_index=%s
+          and k.id=%s and k.revision=%s and k.org_id=%s and k.project=%s and k.status='activo'
+          and k.kind not in ('contacto','dato_prueba')
+          and not exists (select 1 from public.qa_knowledge old where old.id=b.knowledge_id
+                          and old.org_id=k.org_id and old.project=k.project and old.status='activo'
+                          and old.kind not in ('contacto','dato_prueba'))
+    """, (user_id, drill_id, command.task_index, command.item_id, command.revision, org_id, project))
+    if not cur.rowcount:
+        raise Conflict("El bloqueo o la ficha han cambiado. Actualiza el panel.")
+
+
+def change(*, org_id, project, user_id, command):
+    with get_pool().connection() as conn, conn.cursor() as cur:
+        role = _role(cur, user_id, org_id, project)
+        action = command.action
+        if role not in {"member", *ADMINS} or (action in ("validate", "return", "resolve") and role not in ADMINS):
+            raise PermissionError
+        if action == "start":
+            tasks = snapshot(cur, org_id=org_id, project=project, user_id=user_id)["tasks"]
+            if not tasks:
+                raise Conflict("Añade una ficha operativa o importa resultados antes de iniciar el ensayo.")
+            cur.execute("""
+                insert into public.handover_drills(org_id,project,participant,tasks)
+                values (%s,%s,%s,%s) on conflict do nothing returning id
+            """, (org_id, project, user_id, Jsonb(tasks)))
+            if not cur.fetchone():
+                raise Conflict("Ya tienes un ensayo abierto. Actualiza el panel.")
+            return
+
+        cur.execute("""
+            select id, participant=%s as mine, state, version, tasks, answers
+            from public.handover_drills where id=%s and org_id=%s and project=%s for update
+        """, (user_id, command.drill_id, org_id, project))
+        drill = cur.fetchone()
+        if not drill or (not drill["mine"] and (role not in ADMINS or drill["state"] == "draft")):
+            raise Unavailable
+        if action == "resolve":
+            return _resolve(cur, drill["id"], org_id, project, user_id, command)
+        if drill["version"] != command.version:
+            raise Conflict("El ensayo cambió. Actualiza el panel antes de continuar.")
+        if action == "withdraw":
+            if not drill["mine"] or drill["state"] != "submitted":
+                raise PermissionError
+            cur.execute("update public.handover_drills set version=version+1, state='draft',"
+                        " submitted_at=null where id=%s", (drill["id"],))
+            return
+        if action in ("save", "submit", "discard"):
+            if not drill["mine"] or drill["state"] != "draft":
+                raise PermissionError
+            if action == "discard":
+                cur.execute("delete from public.handover_drills where id=%s", (drill["id"],))
+                return
+            answers = [a.model_dump() if a else None for a in command.answers]
+            if len(answers) != len(drill["tasks"]) or (action == "submit" and None in answers):
+                raise Conflict("Registra el resultado de cada tarea del ensayo.")
+            cur.execute("""
+                update public.handover_drills set answers=%s, version=version+1,
+                  state=case when %s then 'submitted' else 'draft' end,
+                  submitted_at=case when %s then now() end where id=%s
+            """, (Jsonb(answers), action == "submit", action == "submit", drill["id"]))
+            return
+
+        if drill["mine"] or role not in ADMINS or drill["state"] != "submitted":
+            raise PermissionError
+        validated = action == "validate"
+        cur.execute("""
+            update public.handover_drills set state=%s, version=version+1,
+                reviewed_at=now(), reviewer=%s, feedback=%s where id=%s
+        """, ("validated" if validated else "draft", user_id, command.feedback, drill["id"]))
+        if validated:
+            for i, answer in enumerate(drill["answers"]):
+                if answer["outcome"] == "blocked":
+                    cur.execute("insert into public.handover_blockers(drill_id,task_index) values (%s,%s)",
+                                (drill["id"], i))

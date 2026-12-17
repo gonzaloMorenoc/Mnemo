@@ -1,0 +1,58 @@
+import { apiRequest } from "./client";
+import type { ContinuityResponse, KnowledgeReference } from "./types";
+
+export type Task = { prompt: string; item_id?: string; revision?: number; run_id?: string };
+export type Answer = {
+  outcome: "independent" | "assisted" | "blocked";
+  note: string;
+  minutes: number;
+  interventions: number;
+};
+export type Drill = {
+  id: string;
+  version: number;
+  state: "draft" | "submitted" | "validated";
+  participant: string;
+  reviewer: string | null;
+  mine: boolean;
+  started_at: string;
+  submitted_at: string | null;
+  reviewed_at: string | null;
+  tasks: Task[];
+  answers: (Answer | null)[];
+  feedback: string | null;
+  metrics?: {
+    independent: number; total: number; autonomy: number; minutes: number; interventions: number; blocked: number;
+  };
+};
+export type Brain = {
+  project: string;
+  role: "owner" | "admin" | "member" | "viewer";
+  continuity: ContinuityResponse;
+  active: number;
+  partial: boolean;
+  tests: Partial<Record<"pass" | "fail" | "flaky" | "skipped", number>>;
+  recent: { name: string; status: "fail" | "flaky"; run_id: string; ran_at: string }[];
+  gap_count: number;
+  gaps: { kind: string; title: string; action: string; refs: KnowledgeReference[]; run_id: string | null }[];
+  sources: KnowledgeReference[];
+  tasks: Task[];
+  drills: Drill[];
+  blocker_count: number;
+  blockers: { drill_id: string; task_index: number; task: Task; note: string }[];
+};
+type Existing = { drill_id: string; version: number };
+export type Command =
+  | { action: "start" }
+  | (Existing & { action: "save" | "submit"; answers: (Answer | null)[] })
+  | (Existing & { action: "return" | "validate"; feedback: string })
+  | (Existing & { action: "discard" | "withdraw" })
+  | { action: "resolve"; drill_id: string; task_index: number; item_id: string; revision: number };
+
+export function brainApi(token: string, orgId: string, project: string) {
+  const params = new URLSearchParams({ org_id: orgId, project });
+  return {
+    load: () => apiRequest<Brain>(`/api/v2/brain?${params}`, "GET", { token }),
+    change: (body: Command) => apiRequest<{ ok: boolean }>(`/api/v2/brain/drills?${params}`, "POST", { token, body }),
+  };
+}

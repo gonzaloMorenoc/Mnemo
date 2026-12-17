@@ -1,0 +1,31 @@
+# Project Brain · Piloto de relevo de QA
+
+**Objetivo** — comprobar si otra persona puede tomar una decisión de QA con la memoria disponible y localizar qué le impide trabajar sin ayuda.
+
+## Preparar el piloto
+
+1. Elige un proyecto activo en **Memoria → Project Brain**. Usa una organización independiente si el cliente necesita permisos distintos. Los permisos se asignan por organización.
+2. En **Conocimiento**, añade un procedimiento del entorno, una regla de negocio y un riesgo del mismo proyecto. Usa un dominio común, por ejemplo «pagos». Para enlazar una prueba añade la etiqueta `test:partialRefund` con su nombre exacto en CI.
+3. Importa una ejecución de pruebas con ese nombre. Abre el panel y contrasta el resultado con el enlace a la ejecución y la revisión de la ficha. Si la regla cambia después, el panel permite detectar la falta de una prueba posterior.
+4. Prepara dos cuentas. La persona que realiza el ensayo necesita al menos el rol de miembro. Quien lo revisa debe ser otra persona con rol de administrador o propietario.
+
+## Realizar y revisar un ensayo
+
+En **Relevo**, inicia el ensayo. Se propone revisar la última ejecución con resultados y trabajar con la ficha activa más reciente de cada tipo, en orden de procedimiento, regla, flujo, riesgo, decisión y lección, hasta cinco tareas. Las referencias conservan la revisión original. Si cambia o desaparece, revisa el aviso antes de tomar una decisión.
+
+Realiza cada tarea en pruebas. Registra el resultado, los minutos y las intervenciones. Para una tarea autónoma indica cero intervenciones. Con ayuda debe haber al menos una. Si te bloqueas explica qué información necesitas. Emplea datos ficticios y evita pegar credenciales, contactos o datos personales en las notas.
+
+**Guarda el borrador antes de salir o cambiar de proyecto.** Solo tú puedes abrirlo. Puedes enviarlo cuando todas las tareas tengan respuesta y retirarlo mientras siga pendiente. Los responsables ven hasta diez envíos pendientes, empezando por los más antiguos. Desde el panel pueden justificar la validación del conjunto o pedir cambios. Cada participante ve sus ensayos y los responsables ven los del proyecto, con un historial de hasta diez validados.
+
+Al validar, cada tarea bloqueada abre un asunto pendiente. Documenta la solución, actualiza el panel y pide a un administrador o propietario que vincule la ficha. El panel muestra los veinte bloqueos abiertos más antiguos del ámbito visible. Si la ficha se borra, queda obsoleta, pasa a ser privada o sale del proyecto, el bloqueo vuelve a aparecer. Repite el ensayo con otro QA para comprobar si la solución funciona.
+
+## Interpretar los indicadores
+
+- **Continuidad** conserva el índice del acta de traspaso. Mide documentación, incluidas cantidades agregadas de fichas de oficio. Con menos de dos dimensiones medibles aparece «Sin datos».
+- **Autonomía** mide el porcentaje de tareas realizadas sin ayuda sobre todas las tareas del último ensayo validado visible. Tres autónomas, una asistida y una bloqueada dan un 60 %. Las duraciones e intervenciones son declaradas. La validación es humana y el ensayo se guarda por separado del acta firmada.
+- **Pruebas** toma el último resultado por nombre en la ventana. Un diagnóstico aporta contexto y solo implica fallo a falta de estado explícito. Los resultados pueden proceder de versiones diferentes. Para autorizar una entrega consulta la ejecución y su acta.
+- **Lagunas** señala posibles contradicciones, falta de procedimiento, ausencia de respaldo en el dominio, pruebas vinculadas que fallan, cambios sin verificar y fichas con 90 días sin actualizar. Los vínculos se basan en etiquetas y familias de defectos. Una alerta invita a revisar la evidencia. La ausencia de alertas no garantiza cobertura.
+
+El análisis considera hasta 500 fichas recientes propias del proyecto, excluye contactos y datos de prueba, y usa hasta 20.000 filas de resultados y diagnósticos de las últimas 100 ejecuciones. Las señales se calculan sobre las fichas activas de esa ventana. El panel indica cuándo el análisis es parcial y prioriza hasta 30 señales. El cálculo del índice utiliza el inventario completo. El panel y la generación de tareas funcionan sin enviar datos a un modelo externo.
+
+[Contrato de la API](../technical/api.md#project-brain-y-ensayos-de-relevo)

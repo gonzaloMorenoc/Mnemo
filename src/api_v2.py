@@ -2457,3 +2457,7 @@ def repo_tests(
 from src.orgs.llm_settings_api import router as _llm_settings_router  # noqa: E402
 
 router.include_router(_llm_settings_router)
+
+from src.continuity.brain_api import router as _brain_router  # noqa: E402
+
+router.include_router(_brain_router)

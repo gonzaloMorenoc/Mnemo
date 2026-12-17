@@ -39,7 +39,7 @@ export function Topbar({ onOpenMobileMenu }: TopbarProps) {
         {crumb && (
           <nav
             aria-label="Ruta de navegación"
-            className="flex min-w-0 items-center gap-1.5 text-sm"
+            className="hidden min-w-0 items-center gap-1.5 text-sm lg:flex"
           >
             <ChevronRight size={14} className="shrink-0 text-zinc-300" />
             {crumb.section && (

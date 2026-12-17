@@ -1,5 +1,6 @@
 import {
   Activity,
+  Orbit,
   BadgeCheck,
   BookMarked,
   Bot,
@@ -25,6 +26,7 @@ export const NAV_SECTIONS: NavSection[] = [
   {
     title: "Memoria",
     items: [
+      { href: "/app/brain", label: "Project Brain", icon: Orbit },
       { href: "/app/knowledge", label: "Conocimiento", icon: BrainCircuit },
       { href: "/app/continuity", label: "Continuidad", icon: Activity },
       { href: "/app/onboarding", label: "Onboarding al proyecto", icon: GraduationCap },

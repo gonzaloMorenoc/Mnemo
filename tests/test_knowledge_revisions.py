@@ -190,3 +190,87 @@ def test_regression_isolates_project_history_and_returns_only_real_evidence(org)
     row, = report["recommendations"]
     assert row["name"] == "card" and row["status"] == "fail"
     assert row["sources"][0]["matches"] == ["src/pay.ts"] and row["weights"]["file"]
+
+
+def test_project_drill_review_and_blocker_lifecycle(org):
+    from src.continuity.drills import dashboard, change, Conflict
+    from src.continuity.brain_api import Start, Review, Record, Resolve, Revert
+
+    repo = QaKnowledgeRepository(DBURL, Mock())
+    repo.embedder.embed.return_value = [1.0] + [0.0] * 383
+    other_id = str(uuid.uuid4())
+    owner = dict(**org, project="A")
+    qa = dict(owner, user_id=other_id)
+    other = repo.create_item(**org, kind="runbook", title="Ajeno", project="B")
+    guide = repo.create_item(**org, kind="runbook", title="Entorno", project="A")
+    repo.create_item(**org, kind="riesgo", title="Cobros", project="A")
+    repo.create_item(**org, kind="contacto", title="Privado", project="A")
+    with psycopg.connect(DBURL) as conn:
+        conn.execute("insert into auth.users(id,email,role,aud,created_at,updated_at)"
+                     " values (%s,%s,'authenticated','authenticated',now(),now())",
+                     (other_id, f"qa-{other_id}@test.internal"))
+    try:
+        with pytest.raises(LookupError):
+            dashboard(**qa)
+        with psycopg.connect(DBURL) as conn:
+            conn.execute("insert into public.memberships(org_id,user_id,role) values (%s,%s,'viewer')",
+                         (org["org_id"], other_id))
+        start = Start(action="start")
+        with pytest.raises(PermissionError):
+            change(**qa, command=start)
+        with psycopg.connect(DBURL) as conn:
+            conn.execute("update public.memberships set role='member' where user_id=%s and org_id=%s",
+                         (other_id, org["org_id"]))
+        change(**qa, command=start)
+        with pytest.raises(Conflict):
+            change(**qa, command=start)
+        report = dashboard(**qa)
+        assert "Ajeno" not in repr(report) and "Privado" not in repr(report)
+        assert dashboard(**owner)["drills"] == []
+        d, = report["drills"]
+        key = dict(drill_id=d["id"], version=d["version"])
+        with pytest.raises(LookupError):
+            change(**dict(qa, project="B"), command=Revert(action="discard", **key))
+        answer = dict(outcome="independent", note="Entorno listo", minutes=3, interventions=0)
+        with pytest.raises(Conflict):
+            change(**qa, command=Record(**key, action="submit", answers=[answer, None]))
+        save = Record(**key, action="save", answers=[answer, None])
+        change(**qa, command=save)
+        with pytest.raises(Conflict):
+            change(**qa, command=save)
+        assert dashboard(**qa)["drills"][0]["answers"] == [answer, None]
+        answers = [answer, dict(answer, outcome="blocked", note="Falta la regla", interventions=2)]
+        change(**qa, command=Record(drill_id=d["id"], version=2, action="submit", answers=answers))
+        assert not dashboard(**owner)["blockers"]
+        review = dict(drill_id=d["id"], version=3, feedback="Falta una referencia")
+        with pytest.raises(PermissionError):
+            change(**qa, command=Review(**review, action="validate"))
+        change(**owner, command=Review(**review, action="return"))
+        assert dashboard(**qa)["drills"][0]["feedback"] == review["feedback"]
+        change(**qa, command=Record(drill_id=d["id"], version=4, action="submit", answers=answers))
+        change(**owner, command=Review(drill_id=d["id"], version=5, action="validate", feedback="Verificado"))
+        report = dashboard(**owner)
+        assert report["drills"][0]["metrics"] == dict(independent=1, total=2, blocked=1,
+                                                       autonomy=50, minutes=6, interventions=2)
+        assert report["blocker_count"] == 1
+        closure = dict(action="resolve", drill_id=d["id"], task_index=1, revision=1)
+        with pytest.raises(Conflict):
+            change(**owner, command=Resolve(**closure, item_id=other["id"]))
+        fix = Resolve(**closure, item_id=guide["id"])
+        with pytest.raises(PermissionError):
+            change(**qa, command=fix)
+        change(**owner, command=fix)
+        assert not dashboard(**owner)["blockers"]
+        repo.delete_item(**org, item_id=guide["id"])
+        assert dashboard(**owner)["blocker_count"] == 1
+        change(**owner, command=start)
+        own = next(x for x in dashboard(**owner)["drills"] if x["mine"])
+        change(**owner, command=Record(drill_id=own["id"], version=1, action="submit", answers=[answer]))
+        with pytest.raises(PermissionError):
+            change(**owner, command=Review(drill_id=own["id"], version=2, action="validate", feedback="ok"))
+        change(**owner, command=Revert(drill_id=own["id"], version=2, action="withdraw"))
+        change(**owner, command=Revert(drill_id=own["id"], version=3, action="discard"))
+        assert len(dashboard(**owner)["drills"]) == 1
+    finally:
+        with psycopg.connect(DBURL) as conn:
+            conn.execute("delete from auth.users where id=%s", (other_id,))
