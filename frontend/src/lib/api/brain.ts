@@ -78,7 +78,7 @@ export type ExecutiveReport = {
 export function brainApi(token: string, orgId: string, project: string) {
   const params = new URLSearchParams({ org_id: orgId, project });
   return {
-    report: () => apiRequest<ExecutiveReport>(`/api/v2/brain/report?${params}`, "GET", { token }),
+    report: (signal?: AbortSignal) => apiRequest<ExecutiveReport>(`/api/v2/brain/report?${params}`, "GET", { token, signal }),
     load: () => apiRequest<Brain>(`/api/v2/brain?${params}`, "GET", { token }),
     change: (body: Command) => apiRequest<{ ok: boolean }>(`/api/v2/brain/drills?${params}`, "POST", { token, body }),
   };

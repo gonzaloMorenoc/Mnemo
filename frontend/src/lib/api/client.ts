@@ -18,6 +18,7 @@ interface ApiRequestOptions {
   body?: BodyInit | Record<string, unknown>;
   headers?: HeadersInit;
   cache?: RequestCache;
+  signal?: AbortSignal;
 }
 
 export async function apiRequest<T>(
@@ -44,6 +45,7 @@ export async function apiRequest<T>(
     headers,
     body,
     cache: options.cache ?? "no-store",
+    signal: options.signal,
   });
 
   const text = await response.text();

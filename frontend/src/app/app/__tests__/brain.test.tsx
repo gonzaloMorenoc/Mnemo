@@ -4,11 +4,11 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-li
 import { afterEach, expect, it, vi } from "vitest";
 import BrainPage from "@/app/app/brain/page";
 
-const state = vi.hoisted(() => ({ project: "pagos & envíos" }));
+const state = vi.hoisted(() => ({ project: "pagos & envíos", org: "org" }));
 vi.mock("@/components/providers/auth-provider", () => ({
   useAuth: () => ({ accessToken: "token", user: { id: "qa" } }),
 }));
-vi.mock("@/components/providers/org-provider", () => ({ useActiveOrg: () => ({ activeOrgId: "org" }) }));
+vi.mock("@/components/providers/org-provider", () => ({ useActiveOrg: () => ({ activeOrgId: state.org }) }));
 vi.mock("@/components/providers/project-provider", () => ({
   useActiveProject: () => ({ activeProject: state.project, projects: [], setActiveProject: vi.fn() }),
 }));
@@ -35,6 +35,7 @@ afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
   history.replaceState(null, "", "/app/brain");
+  state.org = "org";
   state.project = "pagos & envíos";
 });
 
@@ -205,4 +206,29 @@ it("un enlace del informe nunca muestra otro proyecto activo", () => {
   const fetcher = setup(data);
   expect(screen.getByText(/proyecto no está disponible/)).toBeVisible();
   expect(fetcher).not.toHaveBeenCalled();
+});
+
+it("cancela el informe en curso al cambiar de cliente con un proyecto homónimo", async () => {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  let signal: AbortSignal | undefined;
+  const fetcher = vi.fn(async (path: string, init: RequestInit) => {
+    if (path.includes("/report?")) {
+      signal = init.signal ?? undefined;
+      return new Promise<Response>(() => {});
+    }
+    const owner = path.includes("org_id=org&");
+    return new Response(JSON.stringify({ ...data, project: state.project,
+      role: owner ? "owner" : "member", recovery: owner ? { total: 0 } : undefined }));
+  });
+  vi.stubGlobal("fetch", fetcher);
+  history.replaceState(null, "", "/app/brain#relevo");
+  const page = () => <QueryClientProvider client={client}><BrainPage /></QueryClientProvider>;
+  const view = render(page());
+  fireEvent.click(await screen.findByText("Descargar informe HTML"));
+  expect(signal?.aborted).toBe(false);
+  state.org = "sur";
+  view.rerender(page());
+  expect(signal?.aborted).toBe(true);
+  await screen.findByText("Iniciar ensayo");
+  expect(screen.queryByText("Descargar informe HTML")).toBeNull();
 });

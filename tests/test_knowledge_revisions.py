@@ -17,6 +17,15 @@ DBURL = os.getenv("DATABASE_URL", "")
 
 @pytest.fixture
 def org():
+    yield from _organization()
+
+
+@pytest.fixture
+def other_org():
+    yield from _organization()
+
+
+def _organization():
     if not DBURL:
         pytest.skip("DATABASE_URL not configured")
     user_id = str(uuid.uuid4())
@@ -408,3 +417,45 @@ def test_report_counts_all_original_blockers_and_scopes_project(org):
     assert summary["before_minutes"] is None and summary["after_minutes"] is None
     assert executive_report(**org, project="B")["total"] == 2
     assert "Privado" not in repr(summary)
+
+
+def test_homonymous_projects_are_isolated(org, other_org):
+    from src.continuity import drills
+    from src.continuity.brain_api import Start, Revert
+    from src.graph.service import GraphService
+
+    vector = [1.0] + [0.0] * 383
+    repo = QaKnowledgeRepository(DBURL, Mock())
+    repo.embedder.embed.return_value = vector
+    graph = GraphService()
+    for tenant, title in [(org, "Guía Norte"), (other_org, "Guía Sur")]:
+        repo.create_item(**tenant, kind="runbook", title=title, project="pagos")
+        drills.change(**tenant, project="pagos", command=Start(action="start"))
+
+    outsider = dict(org, org_id=other_org["org_id"])
+    assert not repo.search_semantic(**outsider, query_embedding=vector, project="pagos")
+    assert not graph.build_graph(**outsider)["nodes"]
+    for read in (drills.dashboard, drills.executive_report):
+        with pytest.raises(drills.Unavailable):
+            read(**outsider, project="pagos")
+
+    # Una misma cuenta pertenece a ambos clientes, con distintos permisos.
+    with psycopg.connect(DBURL) as conn:
+        conn.execute("insert into public.memberships(org_id,user_id,role) values (%s,%s,'member')",
+                     (other_org["org_id"], org["user_id"]))
+    for tenant, title in [(org, "Guía Norte"), (outsider, "Guía Sur")]:
+        hits = repo.search_semantic(**tenant, query_embedding=vector, project="pagos")
+        assert [hit["title"] for hit in hits] == [title]
+        nodes = graph.build_graph(**tenant)["nodes"]
+        assert [n["label"] for n in nodes if n["type"] == "knowledge"] == [title]
+        assert [s["title"] for s in drills.dashboard(**tenant, project="pagos")["sources"]] == [title]
+
+    north = drills.dashboard(**org, project="pagos")["drills"][0]
+    assert not drills.dashboard(**outsider, project="pagos")["drills"]
+    with pytest.raises(drills.Unavailable):
+        drills.change(**outsider, project="pagos", command=Revert(
+            action="discard", drill_id=north["id"], version=north["version"]))
+    with pytest.raises(PermissionError):
+        drills.executive_report(**outsider, project="pagos")
+    assert drills.executive_report(**org, project="pagos")["project_id"] != (
+        drills.executive_report(**other_org, project="pagos")["project_id"])
