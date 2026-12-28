@@ -6,8 +6,13 @@ RUN apt-get update \
     && apt-get install -y --no-install-recommends build-essential libpq-dev curl \
     && rm -rf /var/lib/apt/lists/*
 
-COPY requirements.txt .
-RUN pip install --no-cache-dir -r requirements.txt
+COPY requirements.txt requirements-linux.lock ./
+# El bloqueo con hashes corresponde al destino de producción Linux amd64.
+RUN if [ "$(uname -m)" = x86_64 ]; then \
+        python -m pip install --no-cache-dir --only-binary=:all: --require-hashes -r requirements-linux.lock; \
+    else \
+        python -m pip install --no-cache-dir -r requirements.txt; \
+    fi && python -m pip check && python -m pip install --no-index --dry-run -r requirements.txt
 
 COPY src/ src/
 COPY asgi.py .

@@ -117,7 +117,7 @@ en vez de una respuesta redactada). Los proveedores externos exigen
 Hace falta un proyecto de Supabase (Postgres con pgvector + Auth). Es la ruta que usamos y
 la que cubre el CI.
 
-1. **Dependencias del backend:** `pip install -r requirements.txt`.
+1. **Dependencias del backend** · `python -m pip install -r requirements.txt`. Para desarrollo y pruebas, añade `-r requirements-test.txt`. Consulta la [guía de actualización de dependencias](docs/technical/dependencias-python.md).
 2. **Variables del backend:** copia [`.env.example`](.env.example) a `.env` y rellena
    `DATABASE_URL` (cadena del *Session pooler*), `SUPABASE_URL` y `SUPABASE_JWKS_URL`. El
    resto es opcional y va por función (ver abajo).
