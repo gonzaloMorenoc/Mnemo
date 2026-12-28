@@ -100,3 +100,17 @@ def test_pdf_preserves_evidence_and_treats_data_as_literal_text():
     for value in ("Revisión #text(123)", "abc123", "test-key", "SIG==", "https://mnemo.app/verify"):
         assert value in text
     assert text.count("0.9") == 90
+
+
+def test_pdf_preserves_long_failure_ids_and_full_signature():
+    import io
+    import pypdf
+    from src.certify.render import render_pdf
+
+    identifier = "f001e45a-4db4-4572-9e72-99d32c2e8261"
+    signature = "QAZ29KmYcE" * 8 + "aWxpYQ=="
+    cert = {**_CERT, "evidence": [{**_CERT["evidence"][0], "failure_id": identifier}]}
+    pdf = pypdf.PdfReader(io.BytesIO(render_pdf(cert, signature)))
+    text = pdf.pages[0].extract_text().replace("\u200b", "")
+    assert identifier in "".join(text.split())
+    assert signature in text
