@@ -54,6 +54,10 @@ def _make_repos(sources=None):
 def make_client(*, krepo=None, arepo=None, with_user: bool = True):
     app = FastAPI()
     app.include_router(api_v2.router)
+    # Las búsquedas de esta suite están simuladas. Evitar cargar un modelo real.
+    embedder = MagicMock()
+    embedder.embed.return_value = [1.0] + [0.0] * 383
+    app.dependency_overrides[api_v2.get_embedder] = lambda: embedder
     if with_user:
         app.dependency_overrides[api_v2.get_current_user] = _user
     if krepo is not None:
@@ -201,3 +205,16 @@ def test_learning_path_degrades_without_llm():
     assert isinstance(body["days"], list)
     assert len(body["days"]) >= 1
     assert isinstance(body["citations"], list)
+
+
+def test_practice_reads_session_and_rejects_bad_track():
+    from src.continuity import drills
+
+    params = {"org_id": "00000000-0000-0000-0000-000000000001", "project": "pagos"}
+    client = make_client()
+    with patch.object(drills, "learning", return_value={"steps": []}) as read:
+        assert client.get("/v2/brain/learning", params={**params, "track": "unknown"}).status_code == 422
+        assert make_client(with_user=False).get("/v2/brain/learning", params=params).status_code == 401
+        result = client.get("/v2/brain/learning", params={**params, "user_id": "other"})
+        assert result.status_code == 200 and result.json() == {"steps": []}
+        read.assert_called_once_with(**params, user_id="user-1", track="general", domain="")

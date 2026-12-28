@@ -44,7 +44,7 @@ function Board({ orgId, project, token, userId }: { orgId: string; project: stri
   const mutation = useMutation({
     mutationFn: api.change,
     onSuccess: async (_, cmd) => {
-      toast.success(({ start: "Ensayo iniciado", submit: "Enviado a revisión",
+      toast.success(({ start: "Ensayo iniciado", practice: "Práctica iniciada", submit: "Enviado a revisión",
         discard: "Borrador descartado", withdraw: "Ensayo retirado", validate: "Ensayo validado", return: "Cambios solicitados",
         resolve: "Solución vinculada", repeat: "Repetición iniciada" })[cmd.action]);
       if (cmd.action === "discard" || cmd.action === "submit") {
