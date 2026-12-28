@@ -249,6 +249,7 @@ El cuerpo JSON usa el discriminador `action`. Un usuario con rol `viewer` solo t
 
 | Acción | Datos y reglas |
 |---|---|
+| `practice` | Requiere `track`, `task_signature` y el mismo `domain` opcional de la consulta de aprendizaje. El servidor reconstruye las tareas del usuario. Devuelve 409 si la selección ha cambiado o hay otro ensayo abierto. |
 | `start` | El servidor genera de una a cinco tareas del proyecto. Si se envía la huella opcional `task_signature` del panel y las tareas han cambiado, responde 409 sin crear el ensayo. |
 | `save` o `submit` | El participante envía `answers` en el orden de las tareas. Cada respuesta incluye `outcome` (independent, assisted o blocked), `minutes` (1–1440), `interventions` (0–100) y `note` (1–800 caracteres). En un envío, `independent` exige cero intervenciones y `assisted` exige al menos una. Solo `save` permite tareas nulas y respuestas incompletas con cero minutos, nota vacía o intervenciones pendientes. |
 | `discard` o `withdraw` | El participante elimina su borrador o recupera como borrador un ensayo que sigue pendiente de revisión. |
@@ -347,6 +348,10 @@ Además de `generate`, las propuestas nacen automáticamente al calcular una cau
 ---
 
 ## Onboarding
+
+La práctica individual usa `GET /v2/brain/learning` con `org_id`, `project`, `track` (general, functional o technical) y `domain` opcional. Requiere una sesión con acceso al proyecto activo. Devuelve `domains`, `current` (draft, submitted o null), `total`, `counts`, `steps`, `task_signature`, `role`, `project` y `partial`. Los recuentos se calculan antes de seleccionar hasta cinco tareas. Solo participan resultados validados propios de ensayos ordinarios. No devuelve respuestas ni notas individuales. La acción `practice` de `POST /v2/brain/drills` permite iniciar el ensayo con rol de miembro, administrador o propietario.
+
+La práctica se limita a la memoria activa del proyecto y se calcula sin LLM. Las consultas temáticas siguientes también pueden usar fichas compartidas.
 
 | Método | Ruta | Descripción | Auth |
 |---|---|---|---|

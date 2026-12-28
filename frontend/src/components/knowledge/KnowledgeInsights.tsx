@@ -19,8 +19,8 @@ const states = {
 const card = "space-y-3 rounded-xl border border-zinc-200 bg-white p-4 text-sm break-words";
 const action = "text-sm font-medium text-blue-700 underline underline-offset-2";
 
-export function ReviewSource({ source, orgId, token, readOnly = false }: {
-  source: KnowledgeReference; orgId: string; token: string; readOnly?: boolean;
+export function ReviewSource({ source, orgId, token, readOnly = false, label }: {
+  source: KnowledgeReference; orgId: string; token: string; readOnly?: boolean; label?: string;
 }) {
   const { user } = useAuth();
   const [open, setOpen] = useState(false);
@@ -32,14 +32,15 @@ export function ReviewSource({ source, orgId, token, readOnly = false }: {
   });
   const refresh = () => {
     setOpen(false);
-    for (const key of ["knowledge-insights", "knowledge-browse", "review-item", "brain"]) {
+    for (const key of ["knowledge-insights", "knowledge-browse", "review-item", "brain", "practice"]) {
       void qc.invalidateQueries({ queryKey: [key, orgId] });
     }
   };
   return (
     <div className="space-y-1">
-      <button className={action + " text-left"} aria-expanded={open} onClick={() => setOpen(!open)}>
-        {source.title} · v{source.revision}
+      <button className={action + " text-left"} aria-expanded={open}
+        aria-label={label ? `${label} · v${source.revision} · ${source.title}` : undefined} onClick={() => setOpen(!open)}>
+        {label ?? source.title} · v{source.revision}
       </button>
       <p className="text-xs text-zinc-500">{source.project || "Toda la organización"} · {source.source} · {source.domain || "Sin dominio"}</p>
       {open && (query.isError ? <p role="alert">No se pudo abrir la ficha.</p> :

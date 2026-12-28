@@ -73,7 +73,18 @@ export type Brain = {
   blockers: { drill_id: string; task_index: number; task: Task; note: string }[];
 };
 type Existing = { drill_id: string; version: number };
+export type Track = "general" | "functional" | "technical";
+export type PracticePath = {
+  project: string; role: Brain["role"]; domains: string[]; partial: boolean;
+  total: number; current: "draft" | "submitted" | null; task_signature: string;
+  counts: Record<Answer["outcome"] | "new", number>;
+  steps: {
+    kind: string; task: Task; state: Answer["outcome"] | "new"; source?: KnowledgeReference;
+    test?: string; ran_at?: string;
+  }[];
+};
 export type Command =
+  | { action: "practice"; task_signature: string; track: Track; domain: string }
   | { action: "start"; task_signature: string }
   | (Existing & { action: "submit"; answers: (Answer | null)[] })
   | (Existing & { action: "return" | "validate"; feedback: string })
@@ -102,6 +113,8 @@ export function loadPortfolio(token: string, orgId: string, signal?: AbortSignal
 export function brainApi(token: string, orgId: string, project: string) {
   const params = new URLSearchParams({ org_id: orgId, project });
   return {
+    learning: (track: Track, domain: string, signal: AbortSignal) =>
+      apiRequest<PracticePath>(`/api/v2/brain/learning?${params}&${new URLSearchParams({ track, domain })}`, "GET", { token, signal }),
     report: (signal?: AbortSignal) => apiRequest<ExecutiveReport>(`/api/v2/brain/report?${params}`, "GET", { token, signal }),
     load: () => apiRequest<Brain>(`/api/v2/brain?${params}`, "GET", { token }),
     save: (drill_id: string, version: number, answers: Drill["answers"], signal: AbortSignal) =>

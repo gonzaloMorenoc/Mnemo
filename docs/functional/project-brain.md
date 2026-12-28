@@ -2,6 +2,19 @@
 
 **Objetivo** — comprobar si otra persona puede tomar una decisión de QA con la memoria disponible y localizar qué le impide trabajar sin ayuda.
 
+## Onboarding inteligente
+
+Elige un proyecto activo y abre **Onboarding → Tu itinerario de QA**. El objetivo **Conocer el proyecto** combina fichas funcionales y técnicas. **Validar el negocio** selecciona flujos, reglas y riesgos. **Diagnosticar fallos** selecciona procedimientos, decisiones, lecciones y patrones. El filtro de área limita las fichas al dominio elegido.
+
+El itinerario usa hasta 500 fichas activas locales y hasta cinco fallos históricos de pruebas distintas entre las últimas 100 ejecuciones y 20.000 resultados. Un fallo sigue sirviendo de ejercicio aunque una ejecución posterior haya pasado. Al filtrar por dominio solo entran incidencias asociadas mediante una etiqueta `test:nombre` o una familia de defectos. Las fichas compartidas con toda la organización, los contactos y los datos de prueba quedan fuera de la práctica.
+
+1. Abre **Qué debes demostrar** y lee la ficha o consulta la ejecución. Las tareas bloqueadas aparecen primero, seguidas de aquellas en las que necesitaste ayuda y las que aún no tienen validación.
+2. Pulsa **Iniciar práctica** y después **Continuar mi ensayo**. El itinerario crea un ensayo de relevo de hasta cinco tareas. Si ya hay un borrador o un envío pendiente, abre ese ensayo antes de empezar otro.
+3. Trabaja en un entorno de pruebas, registra tu evidencia y envíala para revisión. Otro administrador o propietario debe validar el resultado. Los bloqueos validados entran en el seguimiento del proyecto igual que en los demás ensayos.
+4. Vuelve a **Onboarding** y pulsa **Actualizar ruta**. La autonomía muestra cuántas tareas vigentes resolviste sin ayuda según la última validación de cada una. Las repeticiones de bloqueos se evalúan por separado. Una nueva revisión vuelve a dejar la ficha pendiente. Al cambiar el objetivo, el dominio o la ventana de evidencia también puede cambiar el total.
+
+La práctica funciona sin un modelo de IA. La consulta por tema, el resumen y la ruta por días siguen disponibles debajo del itinerario.
+
 ## Knowledge Health · Salud del conocimiento
 
 Elige un proyecto y abre **Project Brain → Salud** (`/app/brain#salud`). Empieza por **Solo prioridad alta**. Cada fila explica el motivo y, al abrirla, ofrece una acción y las fuentes con su revisión. Si tienes permiso, puedes corregirlas desde el panel. El análisis se vuelve a calcular al actualizar las fichas. Para incorporar resultados nuevos de CI pulsa **Actualizar**.
