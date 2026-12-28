@@ -52,3 +52,16 @@ def test_anthropic_max_tokens_configurable():
     p._client = type("Cli", (), {"messages": type("M", (), {"create": staticmethod(_create)})()})()
     p.complete("hola")
     assert captured["max_tokens"] == 2048
+
+
+def test_ollama_adapter_builds_real_client_without_contacting_server(monkeypatch):
+    from langchain_ollama import OllamaLLM
+
+    def invoke(client, prompt):
+        assert client.model == "local-demo"
+        assert client.base_url == "http://127.0.0.1:11434"
+        return prompt.upper()
+
+    monkeypatch.setattr(OllamaLLM, "invoke", invoke)
+    provider = OllamaProvider("local-demo", "http://127.0.0.1:11434")
+    assert provider.complete("hola") == "HOLA"
