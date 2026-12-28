@@ -21,6 +21,16 @@ class Start(StrictModel):
     task_signature: str | None = Field(default=None, pattern=r"^[a-f0-9]{64}$")
 
 
+Track = Literal["general", "functional", "technical"]
+
+
+class Practice(StrictModel):
+    action: Literal["practice"]
+    track: Track
+    domain: str = Field(default="", max_length=300)
+    task_signature: str = Field(pattern=r"^[a-f0-9]{64}$")
+
+
 class Existing(StrictModel):
     drill_id: UUID
     version: int = Field(ge=1, strict=True)
@@ -102,6 +112,14 @@ def brain(org_id: UUID, project: str = Query(min_length=1, max_length=300),
     return _execute(drills.dashboard, org_id=str(org_id), project=project, user_id=user.user_id)
 
 
+@router.get("/learning")
+def learning(org_id: UUID, project: str = Query(min_length=1, max_length=300),
+             track: Track = "general", domain: str = Query(default="", max_length=300),
+             user: AuthenticatedUser = Depends(get_current_user)):
+    return _execute(drills.learning, org_id=str(org_id), project=project, user_id=user.user_id,
+                    track=track, domain=domain)
+
+
 @router.get("/portfolio")
 def portfolio(org_id: UUID, user: AuthenticatedUser = Depends(get_current_user)):
     return _execute(drills.portfolio, org_id=str(org_id), user_id=user.user_id)
@@ -114,7 +132,7 @@ def report(org_id: UUID, project: str = Query(min_length=1, max_length=300),
 
 
 @router.post("/drills")
-def record(command: Annotated[Start | Revert | Record | Review | Resolve | Repeat, Body(discriminator="action")],
+def record(command: Annotated[Start | Practice | Revert | Record | Review | Resolve | Repeat, Body(discriminator="action")],
            org_id: UUID, project: str = Query(min_length=1, max_length=300),
            user: AuthenticatedUser = Depends(get_current_user)):
     confirmation = _execute(drills.change, org_id=str(org_id), project=project, user_id=user.user_id, command=command)

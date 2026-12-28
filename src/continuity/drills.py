@@ -4,6 +4,7 @@ from psycopg.types.json import Jsonb
 from src.continuity import repeats
 from src.continuity.brain import snapshot
 from src.db.pool import get_pool
+from src.onboarding import practice
 
 ADMINS = {"admin", "owner"}
 
@@ -102,6 +103,14 @@ def executive_report(*, org_id, project, user_id):
         return dict(project=project, project_id=project_id, open_blockers=opened, **repeats.summary(cur, scope))
 
 
+def learning(*, org_id, project, user_id, track, domain):
+    with get_pool().connection() as conn, conn.cursor() as cur:
+        cur.execute("set transaction isolation level repeatable read, read only")
+        role = _role(cur, user_id, org_id, project)
+        path = practice.preview(cur, org_id=org_id, project=project, user_id=user_id, track=track, domain=domain)
+        return {**path, "role": role}
+
+
 def dashboard(*, org_id, project, user_id):
     with get_pool().connection() as conn, conn.cursor() as cur:
         cur.execute("set transaction isolation level repeatable read, read only")
@@ -194,11 +203,16 @@ def change(*, org_id, project, user_id, command):
             if not repeats.start(cur, org_id, project, user_id, command):
                 raise Conflict("La tarea ya no está disponible o tienes un ensayo abierto. Actualiza el panel.")
             return
-        if action == "start":
-            preview = snapshot(cur, org_id=org_id, project=project, user_id=user_id)
+        if action in ("start", "practice"):
+            if action == "practice":
+                preview = practice.preview(cur, org_id=org_id, project=project, user_id=user_id,
+                                           track=command.track, domain=command.domain)
+                tasks = [s["task"] for s in preview["steps"]]
+            else:
+                preview = snapshot(cur, org_id=org_id, project=project, user_id=user_id)
+                tasks = preview["tasks"]
             if command.task_signature and preview["task_signature"] != command.task_signature:
                 raise Conflict("Han cambiado las tareas. Actualiza el panel para revisarlas.")
-            tasks = preview["tasks"]
             if not tasks:
                 raise Conflict("Añade una ficha operativa o importa resultados antes de iniciar el ensayo.")
             cur.execute("""

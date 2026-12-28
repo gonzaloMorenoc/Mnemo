@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { ArrowUpRight, Check } from "lucide-react";
+import { Practice } from "./Practice";
 import { CitedSources } from "@/components/knowledge/CitedSources";
 import { useAuth } from "@/components/providers/auth-provider";
 import { useActiveOrg } from "@/components/providers/org-provider";
@@ -47,12 +48,16 @@ export default function OnboardingPage() {
         <p>Selecciona una organización para comenzar el onboarding.</p>
         <Link className="text-sm font-bold text-primary" href="/app/org">Ir a Organización</Link>
       </div>
-      : accessToken && <ScopedOnboarding key={JSON.stringify([activeOrgId, activeProject, user?.id])}
-          token={accessToken} org={activeOrgId} project={activeProject} />}
+      : accessToken && <div key={JSON.stringify([activeOrgId, activeProject, user?.id])} className="space-y-9">
+          {activeProject && user && <Practice token={accessToken} org={activeOrgId} project={activeProject} userId={user.id} />}
+          {!activeProject && <p className="text-sm text-slate-600">Elige un proyecto en la cabecera para abrir tu itinerario de práctica.</p>}
+          <ScopedOnboarding token={accessToken} org={activeOrgId} project={activeProject} />
+        </div>}
   </div>;
 }
 
 function ScopedOnboarding({ token, org, project }: { token: string; org: string; project: string }) {
+  const { user } = useAuth();
   const [topic, setTopic] = useState("");
   const [question, setQuestion] = useState("");
   const scope = { org_id: org, ...projectParam(project) };
@@ -61,7 +66,7 @@ function ScopedOnboarding({ token, org, project }: { token: string; org: string;
   const path = useMutation({ mutationFn: (topic: string) => learningPath(token, { ...scope, topic }), onError });
   const ask = useMutation({ mutationFn: (question: string) => askKnowledge(token, { ...scope, question }), onError });
   const topics = useQuery({
-    queryKey: ["onboarding-domains", org, project],
+    queryKey: ["onboarding-domains", org, project, user?.id],
     queryFn: () => listKnowledge(token, org, projectParam(project)),
   });
   const domains = Array.from(new Set((topics.data ?? []).map(i => i.domain?.trim())

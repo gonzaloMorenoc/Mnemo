@@ -529,3 +529,43 @@ def test_health_distinguishes_recorded_authors_in_same_project(org, other_org):
     repo.update_item(org_id=org["org_id"], user_id=other_org["user_id"],
                      item_id=first["id"], fields={"approach": "Comprobar el primer cobro"})
     assert not dashboard(**org, project="A")["health"]["counts"].get("ownership")
+
+
+def test_personal_practice_uses_current_version_and_only_own_validations(org, other_org):
+    from src.continuity.drills import learning, change, dashboard, Conflict, Unavailable
+    from src.continuity.brain_api import Practice, Record, Review
+
+    repo = QaKnowledgeRepository(DBURL, Mock())
+    repo.embedder.embed.return_value = [1.0] + [0.0] * 383
+    source = repo.create_item(**org, kind="flujo", title="Cobros", project="A", domain="Pagos")
+    repo.create_item(**other_org, kind="flujo", title="Ajeno", project="A", domain="Pagos")
+    owner = dict(**org, project="A")
+    qa = dict(owner, user_id=other_org["user_id"])
+    selection = dict(track="functional", domain="Pagos")
+    with pytest.raises(Unavailable):
+        learning(**qa, **selection)
+    with psycopg.connect(DBURL) as conn:
+        conn.execute("insert into public.memberships(org_id,user_id,role) values (%s,%s,'member')",
+                     (org["org_id"], qa["user_id"]))
+    route = learning(**qa, **selection)
+    assert route["total"] == 1 and "Ajeno" not in repr(route)
+    practice = Practice(action="practice", **selection, task_signature=route["task_signature"])
+    change(**qa, command=practice)
+    assert learning(**qa, **selection)["current"] == "draft"
+    with pytest.raises(Conflict):
+        change(**qa, command=practice)
+    attempt, = dashboard(**qa)["drills"]
+    assert attempt["tasks"] == [route["steps"][0]["task"]]
+    answer = dict(outcome="independent", note="Nota privada", minutes=3, interventions=0)
+    change(**qa, command=Record(action="submit", drill_id=attempt["id"], version=1, answers=[answer]))
+    pending = learning(**qa, **selection)
+    assert pending["current"] == "submitted" and pending["counts"]["independent"] == 0
+    change(**owner, command=Review(action="validate", drill_id=attempt["id"], version=2, feedback="Correcto"))
+    done = learning(**qa, **selection)
+    assert done["counts"]["independent"] == 1 and not done["steps"]
+    assert "Nota privada" not in repr(done)
+    assert learning(**owner, **selection)["counts"]["new"] == 1
+    repo.update_item(**org, item_id=source["id"], fields={"approach": "Cambió la regla"})
+    with pytest.raises(Conflict):
+        change(**qa, command=practice)
+    assert learning(**qa, **selection)["counts"]["new"] == 1
