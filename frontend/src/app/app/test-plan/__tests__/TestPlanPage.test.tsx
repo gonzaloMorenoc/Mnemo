@@ -650,3 +650,25 @@ it("no recomienda sin proyecto activo", () => {
   expect(screen.getByText(/Selecciona un proyecto en la cabecera/)).toBeInTheDocument();
   expect(recommendRegression).not.toHaveBeenCalled();
 });
+
+it("distingue archivos sin vínculo, enlaza el fallo anterior y permite seleccionar el plan", async () => {
+  mockProject = "checkout";
+  vi.mocked(recommendRegression).mockResolvedValue({
+    project: mockProject, matched: 1, partial: false, observed: 1, unlinked: [], unlinked_count: 0,
+    impact: { total: 1, failing: 0, direct: 0, unverified: 0, counts: { unlinked: 1, declared: 0, executed: 0 },
+      paths: [{ path: "src/pay.ts", state: "unlinked", linked: 0, executed: 0, tests: [] }] },
+    recommendations: [{ name: "testPay", score: 18, matches: ["pay"], observed: true, sources: [],
+      weights: { name: 18, latest: 0, memory: 0, recurrence: 0, file: 0 }, relation: "context",
+      runs: 2, failures: 1, status: "pass", last_run_id: "r2", last_failure_id: "r&1", last_seen: "2026-12-01" }],
+  });
+  renderWithClient(<TestPlanPage />);
+  fireEvent.click(screen.getByText("Priorizar regresión"));
+  fireEvent.change(screen.getByLabelText("Rutas de archivos o diff de Git"), { target: { value: "src/pay.ts" } });
+  fireEvent.click(screen.getByText("Recomendar pruebas"));
+  expect(await screen.findByText("Sin vínculo")).toBeVisible();
+  expect(screen.getByRole("link", { name: /Último fallo/ })).toHaveAttribute("href", "/app/autopilot?run=r%261");
+  fireEvent.click(screen.getByLabelText("Incluir testPay"));
+  expect(screen.getByText("Descargar plan")).toBeDisabled();
+  fireEvent.click(screen.getByText("Seleccionar todas"));
+  expect(screen.getByText("Descargar plan")).toBeEnabled();
+});

@@ -77,3 +77,49 @@ def test_git_quoted_names_and_renames_keep_real_directories():
               "rename from a/old name\nrename to b/new name\n")
     assert _change(rename)[0] == {"a/old name", "b/new name"}
     assert _change("--- /dev/null\n+++ b/b/new name\t")[0] == {"b/new name"}
+
+
+def test_impact_counts_all_paths_before_candidate_limit_and_does_not_infer_coverage_from_text():
+    rows = [item(tags=["path:src/pay.ts", "test:charge"]),
+            item("b", tags=["path:src/tax.ts", "test:taxPreview"]),
+            item("c", tags=["path:src/cart.ts"], defect_family_id="f")]
+    results = [result("charge", status="skipped"), result("refund", family_id="f"),
+               result("checkout", file="spec/run.py", status="fail"), result("paymentHistory")]
+    out = recommend(rows, results, project="A", limit=1,
+                    changes="src/pay.ts\nsrc/tax.ts\nsrc/cart.ts\nspec/run.py\nsrc/payment.ts")
+    impact = out["impact"]
+    assert impact["counts"] == {"executed": 2, "declared": 2, "unlinked": 1}
+    assert impact["paths"][0]["path"] == "src/payment.ts"
+    assert impact["direct"] == 4 and impact["unverified"] == 2 and impact["failing"] == 1
+    assert len(out["recommendations"]) == 1 and out["matched"] == 5
+
+
+def test_impact_distinguishes_prior_failure_from_latest_result_and_filters_private_sources():
+    results = [result("otp", run=1, status="fail"), result("otp", run=2)]
+    out = recommend([item(), item("secret", kind="dato_prueba", tags=["path:src/auth", "test:otp"]),
+                     item("other", project="B", tags=["path:src/auth", "test:otp"])],
+                    results, project="A", story="checkout", changes="src/auth")
+    row, = out["recommendations"]
+    assert row["last_failure_id"] == "1" and row["last_run_id"] == "2"
+    assert row["relation"] == "context" and row["executed"]
+    assert out["impact"]["counts"]["unlinked"] == 1
+    assert "secret" not in repr(out)
+
+
+def test_impact_preserves_unmapped_renames_and_never_echoes_diff_body():
+    patch = "diff --git a/old.ts b/new.ts\nrename from old.ts\nrename to new.ts\n@@ -1 +1 @@\n+secretValue = 234"
+    out = recommend([], [result(file="old.ts")], project="A", changes=patch)
+    assert [row["path"] for row in out["impact"]["paths"]] == ["new.ts", "old.ts"]
+    assert out["recommendations"][0]["files"] == ["old.ts"]
+    assert "secretValue" not in repr(out)
+
+
+def test_hunk_content_is_not_exposed_as_a_changed_path():
+    diff = "--- a/a.py\n+++ b/a.py\n@@ -1 +1 @@\n--- variable\n+++ counter"
+    out = recommend([], [], changes=diff, project="A")
+    assert [row["path"] for row in out["impact"]["paths"]] == ["a.py"]
+
+
+def test_unified_diff_without_git_headers_keeps_subsequent_paths():
+    patch = "--- a/a.py\n+++ b/a.py\n@@ -1,2 +1,2 @@\n same\n-before\n+after\n--- a/b.py\n+++ b/b.py\n@@ -0,0 +1 @@\n+added"
+    assert _change(patch)[0] == {"a.py", "b.py"}

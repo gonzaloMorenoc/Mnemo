@@ -180,9 +180,10 @@ function CasePlaywrightSection({ tc, accessToken, activeOrgId, styleSample }: Ca
 
 export default function TestPlanPage() {
   const { activeOrgId } = useActiveOrg();
+  const { user } = useAuth();
   // Cambiar de cliente descarta el borrador, adjuntos y mutaciones pendientes.
   const { activeProject } = useActiveProject();
-  return <OrganizationPlan key={JSON.stringify([activeOrgId, activeProject])} />;
+  return <OrganizationPlan key={JSON.stringify([activeOrgId, activeProject, user?.id])} />;
 }
 
 function OrganizationPlan() {

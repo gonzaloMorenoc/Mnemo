@@ -196,6 +196,9 @@ def test_regression_isolates_project_history_and_returns_only_real_evidence(org)
     assert repo.regression(**{**args, "user_id": str(uuid.uuid4())}) is None
     report = repo.regression(**args)
     assert report["observed"] == report["matched"] == 1
+    assert report["impact"]["paths"] == [dict(path="src/pay.ts", state="executed", tests=["card"],
+                                              linked=1, executed=1)]
+    assert "pay_foreign" not in repr(report)
     row, = report["recommendations"]
     assert row["name"] == "card" and row["status"] == "fail"
     assert row["sources"][0]["matches"] == ["src/pay.ts"] and row["weights"]["file"]
