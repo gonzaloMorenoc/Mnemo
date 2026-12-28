@@ -148,3 +148,47 @@ def test_portfolio_uses_session_and_checks_permission(monkeypatch):
     monkeypatch.setattr(drills, "portfolio", refuse)
     assert client.get("/v2/brain/portfolio", params={"org_id": org_id, "user_id": "owner"}).status_code == 403
     assert captured == {"org_id": org_id, "user_id": "qa"}
+
+
+def test_health_uses_only_active_local_public_sources_and_anonymous_authorship():
+    rows = [item("a", tags=["crítico"]), item("b", tags=[]),
+            item("c", project="B", kind="runbook", approach="Privado"),
+            item("d", kind="contacto", tags=["critico"]), item("e", status="obsoleto"),
+            item("f", project=None, kind="runbook", approach="Compartido")]
+    def health(authors):
+        return build_report(rows, [], project="A", now=NOW, partial=False,
+                            supported=set(), authors=authors)["health"]
+
+    result = health({"a": "persona", "b": "persona"})
+    assert result["counts"] == {"evidence": 2, "ownership": 1, "coverage": 1}
+    assert result["critical"] == result["urgent"] == 1
+    assert {r["id"] for f in result["items"] for r in f["refs"]} == {"a", "b"}
+    assert "persona-secreta" not in repr(health({"a": "persona-secreta", "b": "persona-secreta"}))
+    for authors in ({"a": "x"}, {"a": "x", "b": "y"}, {}):
+        assert not health(authors)["counts"].get("ownership")
+    rows.append(item("guide", kind="runbook", domain=" PAGO ", approach="Pasos para reembolsar"))
+    assert not health({})["counts"].get("coverage")
+
+
+def test_health_shows_both_quotes_and_counts_before_detail_limit():
+    rows = [item("a", approach="Límite 3 intentos"), item("b", approach="Límite 5 intentos")]
+    result = report(rows + [item(str(i), tags=[]) for i in range(50)], partial=True)["health"]
+    assert result["partial"] and result["total"] == 53
+    assert result["items"][0]["quotes"] == ["Límite 3 intentos", "Límite 5 intentos"]
+    assert len(result["items"]) == 41 and result["counts"]["evidence"] == 52
+
+
+def test_health_dates_and_failures_are_independent_of_document_age():
+    old = NOW - timedelta(days=100)
+    rule = item(changed_at=old, created_at=NOW - timedelta(days=90), tags=["test:pay", "test:refund"])
+    result = dict(test_name="pay", run_id="r", ran_at=NOW - timedelta(days=90), status="pass")
+    health = report([rule], [result])["health"]
+    assert health["counts"] == {"age": 1, "evidence": 1}
+    assert health["items"][0]["missing"] == 2
+    assert health["items"][1]["days"] == 90
+    recent = dict(result, ran_at=NOW - timedelta(days=1))
+    failure = dict(recent, test_name="refund", status="fail", run_id="failed")
+    health = report([rule], [recent, failure])["health"]
+    assert health["urgent"] == 1
+    assert health["items"][0]["run_id"] == "failed" and health["items"][0]["missing"] == 1
+    assert report([rule], [recent, dict(failure, status="pass")])["health"]["counts"] == {"age": 1}
