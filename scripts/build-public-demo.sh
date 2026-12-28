@@ -3,6 +3,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/../frontend"
 npm run typecheck:ci
+export MNEMO_DEMO_COMMIT="$(git rev-parse HEAD)"
 stage=$(mktemp -d "${TMPDIR:-/tmp}/mnemo-static.XXXXXXXX")
 mkdir -p "$stage/src/app"
 cp -R src/{components,lib,content} "$stage/src/"
@@ -36,4 +37,7 @@ cp out/demo.html out/index.html
 cat > out/vercel.json <<'JSON'
 {"cleanUrls":true,"headers":[{"source":"/(.*)","headers":[{"key":"X-Content-Type-Options","value":"nosniff"},{"key":"Content-Security-Policy","value":"frame-ancestors 'none'"}]}]}
 JSON
+if [[ -n "${GITHUB_OUTPUT:-}" ]]; then
+  echo "directory=$stage/out" >> "$GITHUB_OUTPUT"
+fi
 echo "Directorio público: $stage/out"

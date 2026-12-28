@@ -105,6 +105,7 @@ en vez de una respuesta redactada). Los proveedores externos exigen
 |---|---|
 | [`docs/functional/overview.md`](docs/functional/overview.md) | Qué es, para quién y qué capacidades tiene |
 | [`docs/vision/qa-continuity-ai.md`](docs/vision/qa-continuity-ai.md) | Visión, principios y roadmap |
+| [Próximas tareas](docs/vision/proximas-tareas.md) | Prioridades, criterios de aceptación y piloto de relevo |
 | [`docs/technical/arquitectura.md`](docs/technical/arquitectura.md) | Arquitectura, módulos y flujo de datos |
 | [`docs/technical/modelo-datos.md`](docs/technical/modelo-datos.md) | Esquema y aislamiento entre clientes |
 | [`docs/technical/api.md`](docs/technical/api.md) | Referencia de endpoints `/v2` |

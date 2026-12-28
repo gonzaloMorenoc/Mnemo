@@ -1,16 +1,16 @@
 // @vitest-environment jsdom
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import BrainPage from "@/app/app/brain/page";
 
-const state = vi.hoisted(() => ({ project: "pagos & envíos" }));
+const state = vi.hoisted(() => ({ project: "pagos & envíos", org: "org", user: "qa" }));
 vi.mock("@/components/providers/auth-provider", () => ({
-  useAuth: () => ({ accessToken: "token", user: { id: "qa" } }),
+  useAuth: () => ({ accessToken: "token", user: { id: state.user } }),
 }));
-vi.mock("@/components/providers/org-provider", () => ({ useActiveOrg: () => ({ activeOrgId: "org" }) }));
+vi.mock("@/components/providers/org-provider", () => ({ useActiveOrg: () => ({ activeOrgId: state.org }) }));
 vi.mock("@/components/providers/project-provider", () => ({
-  useActiveProject: () => ({ activeProject: state.project, projects: [], setActiveProject: vi.fn() }),
+  useActiveProject: () => ({ activeProject: state.project, projects: state.project ? [{ id: "p1", key: state.project, name: state.project }] : [], setActiveProject: vi.fn() }),
 }));
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 
@@ -33,8 +33,11 @@ function setup(payload: object, status = 200) {
 
 afterEach(() => {
   cleanup();
+  vi.useRealTimers();
   vi.unstubAllGlobals();
   history.replaceState(null, "", "/app/brain");
+  state.org = "org";
+  state.user = "qa";
   state.project = "pagos & envíos";
 });
 
@@ -150,4 +153,245 @@ it("filtra las alertas priorizadas y abre la ejecución del primer ejemplo", asy
   fireEvent.click(screen.getByRole("button", { name: /refundA/ }));
   expect(screen.getByText(/refundB y 2 más/)).toBeInTheDocument();
   expect(screen.getByRole("link", { name: /Ver ejecución del primer ejemplo/ })).toHaveAttribute("href", "/app/autopilot?run=r%261");
+});
+
+it("inicia la repetición con el bloqueo y la revisión, sin reenviar la tarea", async () => {
+  const key = { drill_id: "original", task_index: 2, item_id: "ficha", revision: 3 };
+  const fetcher = setup({ ...data, repeat_options: [{ ...key, task, title: "Procedimiento" }] });
+  fireEvent.click(await screen.findByRole("button", { name: /^Relevo/ }));
+  fireEvent.click(screen.getByRole("button", { name: "Repetir tarea" }));
+  await waitFor(() => expect(fetcher).toHaveBeenCalledWith(
+    "/api/v2/brain/drills?org_id=org&project=pagos+%26+env%C3%ADos",
+    expect.objectContaining({ method: "POST", body: JSON.stringify({ action: "repeat", ...key }) })));
+});
+
+it.each([[0, 0, "Sin datos"], [2, 0, "0 de 2 · 0 %"], [3, 2, "2 de 3 · 67 %"]] as const)(
+  "separa las tareas repetidas de las recuperadas con %i comparaciones y %i éxitos",
+  async (compared, recovered, label) => {
+    setup({ ...data, role: "admin", recovery: { total: 10, changed: 1, compared, recovered, items: [] } });
+    fireEvent.click(await screen.findByRole("button", { name: /^Relevo/ }));
+    const report = within(screen.getByRole("region", { name: "¿Funcionó la solución?" }));
+    expect(report.getByText(label)).toBeVisible();
+    expect(screen.getByText(compared + " de 10")).toBeVisible();
+    expect(screen.queryByText("Repetir tarea")).toBeNull();
+  });
+
+it("contrasta los tiempos y advierte si la solución ya no está vigente", async () => {
+  const pair = {
+    drill_id: "d", task_index: 0, task, status: "compared", current: false,
+    original_date: "2026-12-01T10:00:00Z", repeat_date: "2026-12-03T10:00:00Z",
+    original: { outcome: "blocked", minutes: 17, interventions: 2 },
+    result: { outcome: "independent", minutes: 5, interventions: 0 },
+    solution: { item_id: "guide", revision: 2 },
+  };
+  setup({ ...data, role: "owner", recovery: { total: 1, compared: 1, recovered: 1, changed: 0, items: [pair] } });
+  fireEvent.click(await screen.findByRole("button", { name: /^Relevo/ }));
+  const report = within(screen.getByRole("region", { name: "¿Funcionó la solución?" }));
+  fireEvent.click(report.getByText(/Comparación validada/));
+  expect(report.getByText(/17 min · 2 intervenciones/)).toBeVisible();
+  expect(report.getByText(/5 min · 0 intervenciones/)).toBeVisible();
+  expect(report.getByText(/La solución cambió/)).toBeVisible();
+});
+
+it("vuelve a consultar los permisos al descargar y avisa si se han revocado", async () => {
+  const fetcher = setup({ ...data, project: state.project, role: "admin", recovery: { total: 0 } });
+  fireEvent.click(await screen.findByRole("button", { name: /^Relevo/ }));
+  fetcher.mockResolvedValueOnce(new Response("{}", { status: 403 }));
+  fireEvent.click(screen.getByRole("button", { name: "Descargar informe HTML" }));
+  expect(await screen.findByRole("alert")).toHaveTextContent("comprueba tus permisos");
+  expect(fetcher).toHaveBeenLastCalledWith("/api/v2/brain/report?org_id=org&project=pagos+%26+env%C3%ADos",
+    expect.objectContaining({ method: "GET", cache: "no-store" }));
+});
+
+it("un enlace del informe nunca muestra otro proyecto activo", () => {
+  history.replaceState(null, "", "/app/brain?informe=otro#relevo");
+  const fetcher = setup(data);
+  expect(screen.getByText(/proyecto no está disponible/)).toBeVisible();
+  expect(fetcher).not.toHaveBeenCalled();
+});
+
+it("cancela el informe en curso al cambiar de cliente con un proyecto homónimo", async () => {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  let signal: AbortSignal | undefined;
+  const fetcher = vi.fn(async (path: string, init: RequestInit) => {
+    if (path.includes("/report?")) {
+      signal = init.signal ?? undefined;
+      return new Promise<Response>(() => {});
+    }
+    const owner = path.includes("org_id=org&");
+    return new Response(JSON.stringify({ ...data, project: state.project,
+      role: owner ? "owner" : "member", recovery: owner ? { total: 0 } : undefined }));
+  });
+  vi.stubGlobal("fetch", fetcher);
+  history.replaceState(null, "", "/app/brain#relevo");
+  const page = () => <QueryClientProvider client={client}><BrainPage /></QueryClientProvider>;
+  const view = render(page());
+  fireEvent.click(await screen.findByText("Descargar informe HTML"));
+  expect(signal?.aborted).toBe(false);
+  state.org = "sur";
+  view.rerender(page());
+  expect(signal?.aborted).toBe(true);
+  await screen.findByText("Iniciar ensayo");
+  expect(screen.queryByText("Descargar informe HTML")).toBeNull();
+});
+
+it.each(["p1", "otro"])("comprueba la identidad del informe para proyectos homónimos (%s)", async id => {
+  const fetcher = setup({ ...data, project: state.project, role: "admin", recovery: { total: 0 } });
+  fireEvent.click(await screen.findByRole("button", { name: /^Relevo/ }));
+  const createObjectURL = vi.fn(() => "blob:informe");
+  vi.stubGlobal("URL", class extends URL { static createObjectURL = createObjectURL; });
+  const click = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
+  try {
+    fetcher.mockResolvedValueOnce(new Response(JSON.stringify({
+      project_id: id, project: state.project, generated_at: "2026-12-17T09:30:00Z",
+      total: 0, compared: 0, ready: 0, unresolved: 0, pending: 0, changed: 0,
+      open_blockers: 0, recovered: 0, assisted: 0, blocked: 0, outdated: 0,
+    })));
+    fireEvent.click(screen.getByText("Descargar informe HTML"));
+    if (id === "p1") {
+      await waitFor(() => expect(click).toHaveBeenCalledOnce());
+    } else {
+      expect(await screen.findByRole("alert")).toHaveTextContent("No se pudo generar");
+      expect(createObjectURL).not.toHaveBeenCalled();
+      expect(click).not.toHaveBeenCalled();
+    }
+  } finally {
+    click.mockRestore();
+  }
+});
+
+it("actualiza el destino del informe al navegar sin cambiar de fragmento", async () => {
+  history.replaceState(null, "", "/app/brain?informe=otro#relevo");
+  const fetcher = setup(data);
+  expect(fetcher).not.toHaveBeenCalled();
+  history.replaceState(null, "", "/app/brain?informe=p1#relevo");
+  fireEvent(window, new PopStateEvent("popstate"));
+  expect(await screen.findByText("Iniciar ensayo")).toBeVisible();
+});
+
+const savedAt = "2026-12-28T08:03:00Z";
+function receipt(version: number) {
+  return new Response(JSON.stringify({ ok: true, version, draft_saved_at: savedAt }));
+}
+
+async function startDraft() {
+  const fetcher = setup({ ...data, drills: [drill] });
+  fireEvent.click(await screen.findByRole("button", { name: /^Relevo/ }));
+  vi.useFakeTimers();
+  fireEvent.click(screen.getByRole("radio", { name: "Sin ayuda" }));
+  const note = screen.getByLabelText("Evidencia y resultado");
+  fireEvent.change(note, { target: { value: "Primera nota" } });
+  return { fetcher, note };
+}
+
+const advance = (ms = 1200) => act(async () => { await vi.advanceTimersByTimeAsync(ms); });
+
+it("agrupa cambios y conserva lo que se escribe mientras espera la confirmación", async () => {
+  const { fetcher, note } = await startDraft();
+  let resolve!: (response: Response) => void;
+  fetcher.mockImplementationOnce(() => new Promise<Response>(done => { resolve = done; }));
+  await advance(1199);
+  expect(fetcher).toHaveBeenCalledTimes(1);
+  await advance(1);
+  expect(screen.getByText("Guardando…")).toBeVisible();
+  expect(screen.getByText("Guardar borrador")).toBeDisabled();
+  fireEvent.change(note, { target: { value: "Segunda nota" } });
+  await advance(2000);
+  expect(fetcher).toHaveBeenCalledTimes(2);
+  await act(async () => { resolve(receipt(4)); });
+  expect(note).toHaveValue("Segunda nota");
+  expect(screen.getByText(/Cambios sin guardar/)).toBeVisible();
+  fetcher.mockResolvedValueOnce(receipt(5));
+  await advance();
+  expect(fetcher).toHaveBeenLastCalledWith(expect.anything(), expect.objectContaining({
+    body: JSON.stringify({ action: "save", answers: [
+      { outcome: "independent", note: "Segunda nota", minutes: 0, interventions: 0 },
+    ], drill_id: "d", version: 4 }),
+  }));
+  expect(screen.getByText(/Borrador guardado/).querySelector("time")).toHaveAttribute("datetime", savedAt);
+  expect(screen.getByText("Guardar borrador")).toBeDisabled();
+  await advance(4000);
+  expect(fetcher).toHaveBeenCalledTimes(3);
+});
+
+it("recupera la versión confirmada al recargar y la usa para enviar", async () => {
+  const answers = [{ outcome: "independent", note: "Guardada", minutes: 2, interventions: 0 }];
+  const fetcher = setup({ ...data, drills: [{ ...drill, answers, version: 6, draft_saved_at: savedAt }] });
+  fireEvent.click(await screen.findByRole("button", { name: /^Relevo/ }));
+  expect(screen.getByDisplayValue("Guardada")).toBeVisible();
+  expect(screen.getByText(/Última confirmación/)).toBeVisible();
+  fireEvent.click(screen.getByText("Enviar a revisión"));
+  await waitFor(() => expect(fetcher).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({
+    body: JSON.stringify({ action: "submit", answers, drill_id: "d", version: 6 }),
+  })));
+});
+
+it("mantiene la nota sin conexión, reanuda al volver y permite reintentar un fallo", async () => {
+  const { fetcher, note } = await startDraft();
+  fireEvent(window, new Event("offline"));
+  await advance(3000);
+  expect(fetcher).toHaveBeenCalledTimes(1);
+  expect(screen.getByText("Sin conexión")).toBeVisible();
+  // React Query vuelve a comprobar la versión del panel antes de guardar.
+  fetcher.mockResolvedValueOnce(new Response(JSON.stringify({ ...data, drills: [drill] })));
+  fetcher.mockRejectedValueOnce(new TypeError("network"));
+  fireEvent(window, new Event("online"));
+  await advance(10);
+  await advance();
+  expect(screen.getByRole("alert")).toHaveTextContent("No se pudo confirmar");
+  expect(note).toHaveValue("Primera nota");
+  await advance(3000);
+  expect(fetcher).toHaveBeenCalledTimes(3);
+  fetcher.mockResolvedValueOnce(receipt(4));
+  fireEvent.click(screen.getByText("Reintentar guardado"));
+  await advance(0);
+  expect(screen.getByText(/Borrador guardado/)).toBeVisible();
+});
+
+it("detiene las escrituras cuando otra pestaña ha guardado antes", async () => {
+  const { fetcher, note } = await startDraft();
+  fetcher.mockResolvedValueOnce(new Response("{}", { status: 409 }));
+  await advance();
+  expect(screen.getByRole("alert")).toHaveTextContent("otra sesión");
+  expect(note).toHaveValue("Primera nota");
+  expect(screen.getByText("Guardar borrador")).toBeDisabled();
+  await advance(5000);
+  expect(fetcher).toHaveBeenCalledTimes(2);
+  vi.useRealTimers();
+  fetcher.mockResolvedValueOnce(new Response(JSON.stringify({ ...data, drills: [{ ...drill, version: 4,
+    answers: [{ outcome: "independent", note: "Otra pestaña", minutes: 2, interventions: 0 }] }] })));
+  fireEvent.click(screen.getByRole("button", { name: "Actualizar" }));
+  fireEvent.click(await screen.findByText("Cargar versión guardada"));
+  expect(screen.getByDisplayValue("Otra pestaña")).toBeVisible();
+});
+
+it("cancela el guardado pendiente al desmontar el proyecto", async () => {
+  const { fetcher } = await startDraft();
+  cleanup();
+  await advance();
+  expect(fetcher).toHaveBeenCalledTimes(1);
+});
+
+it("aísla notas y cancela la petición en curso al cambiar de cuenta", async () => {
+  const client = new QueryClient();
+  let signal: AbortSignal | undefined;
+  vi.stubGlobal("fetch", vi.fn(async (_url: string, init: RequestInit) => {
+    if (init.method === "POST") {
+      signal = init.signal ?? undefined;
+      return new Promise<Response>(() => {});
+    }
+    return new Response(JSON.stringify({ ...data, drills: [drill] }));
+  }));
+  history.replaceState(null, "", "/app/brain#relevo");
+  const page = () => <QueryClientProvider client={client}><BrainPage /></QueryClientProvider>;
+  const view = render(page());
+  fireEvent.click(await screen.findByRole("radio", { name: "Sin ayuda" }));
+  fireEvent.change(screen.getByLabelText("Evidencia y resultado"), { target: { value: "Nota privada" } });
+  fireEvent.click(screen.getByText("Guardar borrador"));
+  expect(signal?.aborted).toBe(false);
+  state.user = "otra";
+  view.rerender(page());
+  expect(signal?.aborted).toBe(true);
+  expect(await screen.findByRole("radio", { name: "Sin ayuda" })).not.toBeChecked();
+  expect(screen.queryByDisplayValue("Nota privada")).toBeNull();
 });

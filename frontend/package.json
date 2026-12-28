@@ -19,7 +19,8 @@
     "test:watch": "vitest",
     "test:ci": "vitest run --pool=forks --maxWorkers=1 --reporter=dot",
     "check:ci": "npm run lint:ci && npm run test:ci && npm run build",
-    "e2e": "playwright test"
+    "e2e": "playwright test",
+    "e2e:public": "E2E_LOCAL_DEMO=1 playwright test --timeout=30000"
   },
   "dependencies": {
     "@hookform/resolvers": "^5.2.2",

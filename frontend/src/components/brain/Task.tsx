@@ -16,6 +16,14 @@ export function taskName(task: Task, data: Brain) {
 }
 
 export function Reference({ task, scope }: { task: Task; scope: Scope }) {
+  if (task.solution) {
+    const { solution, ...original } = task;
+    return <div className="space-y-2">
+      {original.item_id !== solution.item_id && <Reference task={original} scope={scope} />}
+      <p className={styles.caption}>Solución documentada · v{solution.revision}</p>
+      <Reference task={{ ...solution, prompt: task.prompt }} scope={scope} />
+    </div>;
+  }
   if (task.run_id) return <Link className={styles.link} target="_blank" rel="noopener noreferrer"
     href={`/app/autopilot?run=${encodeURIComponent(task.run_id)}`}>
     Ver ejecución · {task.run_id.slice(0, 8)} <ArrowUpRight size={15} />

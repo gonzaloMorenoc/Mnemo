@@ -2,6 +2,16 @@
 
 **Objetivo** — comprobar si otra persona puede tomar una decisión de QA con la memoria disponible y localizar qué le impide trabajar sin ayuda.
 
+## Revisar la cartera de una organización
+
+En **Project Brain → Ver cartera**, un propietario o administrador puede consultar los proyectos activos de la organización seleccionada. Cambiar de cliente cierra la vista. Para comparar, filtra por nombre o clave y pulsa el título de una columna. Otra pulsación invierte el orden. Las filas sin datos quedan al final.
+
+- **Bloqueos abiertos** cuenta las tareas sin una solución vigente, incluidos los bloqueos que aparecieron durante una repetición. Sin ensayos validados aparece «Sin datos». Un cero indica que no quedan bloqueos abiertos.
+- **Último ensayo** indica la fecha de la última validación ordinaria. Las repeticiones se evalúan aparte.
+- **Evidencia pendiente** suma las tareas por repetir, en curso y no comparables por cambio de fuente. Si nunca hubo bloqueos originales aparece «Sin datos». Un cero significa que ningún caso está en esos tres estados. Los bloqueos sin solución figuran en la primera columna. No sumes las dos columnas porque una solución puede perder vigencia durante una repetición.
+
+Pulsa un valor para desplegar su desglose y elige **Abrir relevo** para consultar las tareas del proyecto. La cartera no muestra notas, identidades ni respuestas individuales.
+
 ## Preparar el piloto
 
 1. Elige un proyecto activo en **Memoria → Project Brain**. Usa una organización independiente si el cliente necesita permisos distintos. Los permisos se asignan por organización.
@@ -17,11 +27,31 @@ En **Relevo**, revisa las tareas e inicia el ensayo. Si han cambiado entre la vi
 
 Realiza cada tarea en pruebas. El recorrido permite volver a una tarea o saltar a otra. Registra el resultado, los minutos y las intervenciones. Para una tarea autónoma indica cero intervenciones. Con ayuda debe haber al menos una. Si te bloqueas explica qué información necesitas. Emplea datos ficticios y evita pegar credenciales, contactos o datos personales en las notas.
 
-**Pulsa Guardar borrador antes de salir.** Puedes guardar una tarea a medias, incluso sin minutos o sin nota. Solo tú puedes abrir el borrador. Al navegar por la aplicación hay una copia temporal en memoria durante unos 30 minutos, separada por organización, cuenta y ensayo. Recargar o cerrar la pestaña elimina esa copia. Si otra sesión guardó una versión nueva, copia las notas que quieras conservar antes de pulsar **Cargar versión guardada**.
+**El ensayo guarda tus cambios automáticamente** tras 1,2 segundos sin escribir. Puedes seguir escribiendo durante el guardado o pulsar **Guardar borrador** para adelantarlo. Se admiten tareas incompletas. La última confirmación indica cuándo guardó el servidor. Al recargar se recupera esa versión, también en las repeticiones.
+
+Si pierdes la conexión, mantén la pestaña abierta. Al volver la red se comprueba el panel y se reanuda el guardado. Si falla, pulsa **Reintentar guardado**. Las ediciones pendientes se conservan temporalmente en memoria, separadas por organización, cuenta y ensayo. Recargar o cerrar la pestaña elimina los cambios sin confirmar.
+
+Si otra pestaña guardó antes, se detienen las escrituras. Copia las notas que quieras conservar, pulsa **Actualizar** y después **Cargar versión guardada**. Esta última acción reemplaza la copia local.
 
 Puedes enviarlo cuando todas las tareas tengan respuesta y retirarlo mientras siga pendiente. Los responsables ven hasta diez envíos pendientes, empezando por los más antiguos. Desde el panel pueden justificar la validación del conjunto o pedir cambios. Cada participante ve sus ensayos y los responsables ven los del proyecto, con un historial de hasta diez validados.
 
 Al validar, cada tarea bloqueada abre un asunto pendiente. Documenta la solución, actualiza el panel y pide a un administrador o propietario que vincule la ficha. El panel muestra los veinte bloqueos abiertos más antiguos del ámbito visible. Si la ficha cambia de revisión, se borra, queda obsoleta, pasa a ser privada o sale del proyecto, el bloqueo vuelve a aparecer. Repite el ensayo con otro QA para comprobar si la solución funciona.
+
+## Comprobar si la solución funciona
+
+Prepara tres cuentas. El primer QA registra un bloqueo y una persona responsable valida el ensayo y vincula la solución. Otra persona con rol `member` entra en Relevo sin un ensayo activo, elige **Repetir tarea** y consulta la ficha. Solo recibe el enunciado y las referencias. Los administradores pueden consultar el historial del proyecto, por lo que su papel en este recorrido es revisar. La validación exige un administrador o propietario distinto de ambos participantes.
+
+El panel ofrece las 20 tareas disponibles más antiguas. Cada bloqueo admite una repetición en curso. El participante puede descartarla mientras esté en borrador. Si la solución cambia antes de validar, el resultado queda como no comparable. Vincula la nueva revisión y vuelve a probar. Si cambia después, la comparación permanece en el historial con un aviso.
+
+En **¿Funcionó la solución?**, el primer indicador mide las tareas resueltas sin ayuda sobre las primeras repeticiones comparables validadas. El segundo muestra cuántos bloqueos originales llegaron a esa comparación. Un segundo bloqueo sigue requiriendo atención, pero no incrementa el total de tareas originales. El detalle muestra hasta 20 pares. Los recuentos incluyen todo el proyecto. El historial conserva por separado hasta diez ensayos ordinarios y diez repeticiones. La última repetición no reemplaza la autonomía del último ensayo ordinario en Resumen.
+
+## Exportar el informe para el cliente
+
+En **Project Brain → Relevo**, un administrador o propietario puede pulsar **Descargar informe HTML**. El servidor comprueba los permisos de nuevo y calcula los totales del proyecto en ese instante. La fecha está en UTC. Abre el archivo en el navegador para leerlo sin conexión o usa Imprimir y elige Guardar como PDF.
+
+El resumen incluye la clave de proyecto y un enlace al panel que exige acceso a la organización correspondiente. Omite nombres de participantes, respuestas, notas, comentarios y fichas. Quien reciba una copia podrá leer los recuentos aunque no tenga cuenta. Comprueba que la clave del proyecto y las cifras se puedan compartir antes de enviarla.
+
+Los tiempos e intervenciones suman únicamente los pares comparables. Los bloqueos abiertos incluyen también los surgidos al repetir y los reabiertos. No sumes ese recuento al de tareas pendientes. Una ficha modificada después de validar queda señalada sin alterar el resultado histórico. Para acreditar un traspaso utiliza el acta firmada. El informe es informativo.
 
 ## Interpretar los indicadores
 

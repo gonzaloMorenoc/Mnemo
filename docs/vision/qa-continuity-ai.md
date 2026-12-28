@@ -26,7 +26,7 @@ El problema real no es *encontrar* información: es **convertirla en decisiones 
 ## Principios (no negociables)
 
 - **La IA propone, una persona aprueba.** Planes y tests son propuestas; el PR nunca se mergea solo. Es el mismo invariante que el resto del producto: determinismo donde se firma, IA donde se multiplica. El LLM asiste, pero no decide ni firma.
-- **Citar siempre la fuente y el nivel de confianza** (confirmado o inferido). Detectar conocimiento contradictorio u obsoleto es un objetivo pendiente (G6); hoy el estado `obsoleto` se marca a mano.
+- **Citar siempre la fuente y el nivel de confianza** (confirmado o inferido). La revisión señala posibles contradicciones y fichas antiguas. El estado `obsoleto` se marca a mano.
 - **Aprender el estilo del repositorio** antes de generar código (estructura, nombres, page objects, fixtures, etiquetas, CI). No se genera desde cero.
 - **Datos bajo control.** Embeddings siempre locales; LLM intercambiable y opcional (sin él, todo degrada a la vía determinista). Un proveedor local (Ollama) mantiene el dato dentro; uno externo exige activarlo de forma explícita (`ALLOW_EXTERNAL_LLM`). Cada organización tiene sus datos aislados. La demo pública usa un proveedor externo (`openai/gpt-oss-120b` en Groq).
 
@@ -71,6 +71,8 @@ Relaciones: `BusinessRule —covered_by→ test`, `—affected_by→ UserStory`,
 
 ## Roadmap por fases
 
+[Próximas tareas y criterios de aceptación](proximas-tareas.md) · Propuesta para el siguiente piloto.
+
 - **Fase 1 — Memoria, RAG operativo y plan de pruebas** ✅ **Entregada**
   - **1a (cimiento):** tabla `qa_knowledge` (7 tipos de producto: reglas, flujos, riesgos, glosario, lecciones, retos y patrones, vinculables a familias y runs; más 4 de oficio en la migración `027`), captura, y búsqueda y asistente unificados con el Defect DNA (`search_unified`). Módulo `src/knowledge/`, migración `018`.
   - **1b:** **plan de pruebas** — dada una HU (URL de Jira, PDF/Word o texto): contexto, sistemas, riesgos, datos y casos por nivel, citando el conocimiento. Exporta a Markdown o importa en Jira-Xray. Módulos `src/testplan/` y `src/xray/`, migración `019`.
@@ -91,7 +93,7 @@ Relaciones: `BusinessRule —covered_by→ test`, `—affected_by→ UserStory`,
 - **Ingesta de más fuentes (G3):** Confluence ✅; quedan OpenAPI/Postman y transcripciones, con clasificación automática, nivel de confianza y fuente citada.
 - **Preguntar desde donde se trabaja:** MCP o Slack, para consultar la memoria sin abrir la web.
 - **Grafo rico (G4):** servicio, evento, flujo e HU como nodos de primera clase, con relaciones tipadas.
-- **Contradicción y obsolescencia (G6):** detectar conocimiento que se contradice entre fuentes o que ha quedado obsoleto.
+- **Contradicción y obsolescencia (G6, parcial)** — Medir con revisores qué avisos de discrepancia y antigüedad requieren cambios. Ya existe la detección inicial en [Project Brain](../functional/project-brain.md).
 
 Funciones transversales ya disponibles: *modo persona nueva* (onboarding), *¿qué sabe el proyecto?* (memoria y grafo), *plan y automatización con aprobación* (plan de pruebas y automatización) y *tests con el estilo del repositorio*.
 

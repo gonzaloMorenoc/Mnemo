@@ -1,7 +1,12 @@
 import type { Metadata } from "next";
 import { Demo } from "./Demo";
 
-export const metadata: Metadata = { title: "Demo interactiva de QA", description: "Explora casos de comercio, banca y seguros sin registro. Investiga un defecto, comprueba la corrección y ensaya el relevo." };
+const commit = process.env.MNEMO_DEMO_COMMIT || process.env.VERCEL_GIT_COMMIT_SHA || process.env.GITHUB_SHA;
+export const metadata: Metadata = {
+  other: { "mnemo-demo-commit": commit && /^[a-f0-9]{40}$/i.test(commit) ? commit : "local" },
+  title: "Demo interactiva de QA",
+  description: "Explora casos de comercio, banca y seguros sin registro. Investiga un defecto, comprueba la corrección y ensaya el relevo.",
+};
 
 export default function DemoPage() {
   return <Demo />;

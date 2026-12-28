@@ -10,8 +10,9 @@ import { useActiveOrg } from "@/components/providers/org-provider";
 import { useAuth } from "@/components/providers/auth-provider";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Atlas } from "@/components/brain/Atlas";
+import { Portfolio } from "@/components/brain/Portfolio";
 import { Drills } from "@/components/brain/Drills";
-import { draftKey } from "@/components/brain/Worksheet";
+import { draftKey } from "@/components/brain/useDraft";
 import { Overview } from "@/components/brain/Overview";
 import { brainApi } from "@/lib/api/brain";
 import { ApiClientError } from "@/lib/api/client";
@@ -19,24 +20,30 @@ import styles from "@/components/brain/brain.module.css";
 
 const subscribe = (fn: () => void) => {
   window.addEventListener("hashchange", fn);
-  return () => window.removeEventListener("hashchange", fn);
+  window.addEventListener("popstate", fn);
+  return () => {
+    window.removeEventListener("hashchange", fn);
+    window.removeEventListener("popstate", fn);
+  };
 };
 
 function Board({ orgId, project, token, userId }: { orgId: string; project: string; token: string; userId: string }) {
   const cache = useQueryClient();
+  const { orgs } = useActiveOrg();
+  const role = orgs?.find(item => item.id === orgId)?.role;
   const api = brainApi(token, orgId, project);
   const drills = useSyncExternalStore(subscribe, () => location.hash === "#relevo", () => false);
   const query = useQuery({
-    queryKey: ["brain", orgId, project, userId],
+    queryKey: ["brain", orgId, project, userId, role], gcTime: 0,
     queryFn: api.load, refetchOnWindowFocus: false, refetchOnMount: "always", retry: false,
   });
   const mutation = useMutation({
     mutationFn: api.change,
     onSuccess: async (_, cmd) => {
-      toast.success(({ start: "Ensayo iniciado", save: "Borrador guardado", submit: "Enviado a revisión",
+      toast.success(({ start: "Ensayo iniciado", submit: "Enviado a revisión",
         discard: "Borrador descartado", withdraw: "Ensayo retirado", validate: "Ensayo validado", return: "Cambios solicitados",
-        resolve: "Bloqueo cerrado" })[cmd.action]);
-      if (cmd.action === "save" || cmd.action === "discard" || cmd.action === "submit") {
+        resolve: "Solución vinculada", repeat: "Repetición iniciada" })[cmd.action]);
+      if (cmd.action === "discard" || cmd.action === "submit") {
         cache.removeQueries({ queryKey: draftKey(orgId, userId, cmd.drill_id), exact: true });
       }
       await query.refetch();
@@ -121,8 +128,51 @@ function ProjectPicker() {
 
 export default function BrainPage() {
   const { activeOrgId } = useActiveOrg();
+  const { user } = useAuth();
+  const { activeProject } = useActiveProject();
+  return <Workspace key={JSON.stringify([activeOrgId, user?.id, activeProject])} />;
+}
+
+function Workspace() {
+  const { activeOrgId, orgs } = useActiveOrg();
+  const [portfolio, setPortfolio] = useState(false);
+  const org = orgs?.find(item => item.id === activeOrgId);
+  const canCompare = org?.role === "admin" || org?.role === "owner";
   const { accessToken, user } = useAuth();
-  const { activeProject, projects } = useActiveProject();
+  const { activeProject, projects, setActiveProject, loading } = useActiveProject();
+  const reportId = useSyncExternalStore(subscribe,
+    () => new URLSearchParams(location.search).get("informe"), () => null);
+  const target = projects.find(p => p.id === reportId);
+  if (reportId && (!target || target.key !== activeProject)) {
+    if (loading) return <Skeleton className="mt-5 h-56 w-full rounded-xl" />;
+    return <section className={styles.workspace}>
+      <h1 className={styles.heading}>Informe de relevo</h1>
+      {target ? <button className={styles.primary} onClick={() => setActiveProject(target.key)}>
+        Abrir relevo de {target.name}
+      </button> : <p>El proyecto no está disponible en la organización activa. Comprueba tu organización y tus permisos.</p>}
+      <Link href="/app/brain" className={styles.link}>Volver a Project Brain</Link>
+    </section>;
+  }
+  if (portfolio && canCompare && user && accessToken) {
+    return <div className={`brain-workspace ${styles.workspace}`}>
+      <header className={styles.masthead}>
+        <div><p className={styles.caption}>{org.name} · Project Brain</p>
+          <h1 className={styles.title}>Cartera de proyectos</h1></div>
+        <button className={styles.secondary} onClick={() => setPortfolio(false)}>Volver al proyecto</button>
+      </header>
+      <Portfolio orgId={activeOrgId} userId={user.id} token={accessToken} open={row => {
+        if (!projects.some(p => p.id === row.id && p.key === row.key)) {
+          toast.error("Actualiza la lista de proyectos antes de abrir el relevo.");
+          return;
+        }
+        history.replaceState(null, "", location.pathname + "#relevo");
+        window.dispatchEvent(new Event("hashchange"));
+        setActiveProject(row.key);
+        setPortfolio(false);
+        window.scrollTo(0, 0);
+      }} />
+    </div>;
+  }
   const name = projects.find(p => p.key === activeProject)?.name || activeProject;
   return (
     <div className={`brain-workspace ${styles.workspace}`}>
@@ -131,9 +181,12 @@ export default function BrainPage() {
           {name && <p className={styles.caption}>Project Brain</p>}
           <h1 className={styles.title} data-long={name.length > 32}>{name || "Project Brain"}</h1>
         </div>
-        {name && <Link className={styles.primary} href="/app/knowledge?tab=preguntar" aria-label="Preguntar a Mnemo" title="Preguntar a Mnemo">
-          <MessageSquareText size={17} aria-hidden /><span>Preguntar<span className="hidden sm:inline"> a Mnemo</span></span>
-        </Link>}
+        <div className="flex flex-wrap gap-2">
+          {canCompare && <button className={styles.secondary} onClick={() => setPortfolio(true)}>Ver cartera</button>}
+          {name && <Link className={styles.primary} href="/app/knowledge?tab=preguntar" aria-label="Preguntar a Mnemo" title="Preguntar a Mnemo">
+            <MessageSquareText size={17} aria-hidden /><span>Preguntar<span className="hidden sm:inline"> a Mnemo</span></span>
+          </Link>}
+        </div>
       </header>
       {activeProject && activeOrgId && accessToken && user ?
         <Board key={JSON.stringify([activeOrgId, activeProject, user.id])} orgId={activeOrgId} project={activeProject} token={accessToken} userId={user.id} /> :

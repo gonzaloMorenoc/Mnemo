@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useState } from "react";
 import { ArrowRight, ArrowUpRight, LockKeyhole } from "lucide-react";
 import type { Drill } from "@/lib/api/brain";
+import { RecoveryPanel } from "./RecoveryPanel";
 import { Worksheet } from "./Worksheet";
 import { TaskSource, outcomes, type Scope } from "./Task";
 import styles from "./brain.module.css";
@@ -18,9 +19,11 @@ function Attempt({ drill, scope }: { drill: Drill; scope: Scope }) {
   return (
     <details className={styles.attempt}>
       <summary>
+        {drill.tasks[0]?.solution && "Repetición · "}
         {drill.mine ? "Mi ensayo" : drill.participant} · {date(m ? drill.reviewed_at! : drill.submitted_at!)}
         {m ? ` · ${m.autonomy}% de autonomía` : " · Pendiente de revisión"}
       </summary>
+      {drill.comparable === false && <p className={styles.notice}>Repetición no comparable. La fuente cambió antes de validar.</p>}
       {m && <p className={styles.caption}>{m.independent}/{m.total} sin ayuda · {m.minutes} min · {m.interventions} intervenciones · {m.blocked} bloqueadas</p>}
       <ol className={styles.taskList}>{drill.tasks.map((task, i) => {
         const answer = drill.answers[i]!;
@@ -115,9 +118,10 @@ export function Drills(scope: Scope) {
         {data.role !== "viewer" && data.reviewer_available === false &&
           <p className={styles.notice}>Puedes practicar y guardar tus respuestas. Para validar el ensayo hace falta otra persona con rol de administrador o propietario.</p>}
         {data.role === "viewer" ? <p className="flex items-center gap-2"><LockKeyhole size={16} />Para realizar un ensayo necesitas el rol de miembro.</p>
-          : current?.state === "draft" ? <Worksheet key={current.id + current.version} drill={current} scope={scope} />
+          : current?.state === "draft" ? <Worksheet key={current.id} drill={current} scope={scope} />
           : current ? <Attempt drill={current} scope={scope} /> : <Preview scope={scope} />}
       </div>
+      <RecoveryPanel scope={scope} active={!!current} />
       {history.length > 0 && <section>
         <h2 className={styles.heading}>Últimos ensayos validados</h2>
         <p className={styles.hint}>La autonomía mide el porcentaje de tareas realizadas sin ayuda. El participante declara los tiempos e intervenciones.</p>
