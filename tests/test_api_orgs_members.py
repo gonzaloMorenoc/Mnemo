@@ -118,7 +118,7 @@ def test_requires_auth():
 
 def test_router_is_mounted_in_the_app():
     from asgi import app
-    paths = {route.path for route in app.routes}
+    paths = app.openapi()["paths"]
     assert "/v2/orgs/{org_id}/members" in paths
     assert "/v2/orgs/{org_id}/join-code/rotate" in paths
 
