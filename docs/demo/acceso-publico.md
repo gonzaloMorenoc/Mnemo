@@ -16,6 +16,20 @@ El caso de comercio se define en `frontend/src/app/demo/story.ts`. Los de banca 
 
 Los enlaces directos aceptan `#proyecto`, `#grafo`, `#defecto`, `#ejecucion`, `#relevo` y `#impacto`. Para abrir un caso concreto se puede añadir un identificador de familia, como `#defecto/1`, o de ejecución, como `#ejecucion/M-094`. Una referencia desconocida muestra un aviso y permite volver al proyecto conservando los cambios de la visita.
 
+## Análisis interactivo sin registro
+
+En cada sector, abre **Análisis** desde la navegación, desde la portada del caso o al final de Impacto. Este recorrido es opcional y conserva la visita guiada de seis pasos.
+
+| Ejemplo de enlace | Qué puedes hacer |
+|---|---|
+| `/demo#banca/analisis` | Decidir entre web y móvil con las ejecuciones recibidas. Abrir la evidencia y usar Atrás para recuperar la decisión. |
+| `/demo#comercio/analisis/contrato` | Comparar dos contratos ficticios con el comparador de OpenAPI de Mnemo. Seleccionar pruebas para el campo obligatorio y la ruta retirada. |
+| `/demo#seguros/analisis/memoria` | Seguir la cronología de la ficha y detectar la verificación pendiente en móvil. |
+| `/demo#banca/analisis/equipo` | Practicar el itinerario funcional o técnico y ver qué conviene repetir. El riesgo de depender de una sola persona procede de un historial ficticio independiente. |
+| `/demo#comercio/analisis/copiloto` | Elegir preguntas preparadas y abrir la ficha o la ejecución que respalda la respuesta. No se envían consultas a un modelo. |
+
+La exportación independiente usa los mismos fragmentos en la raíz. El plan de pruebas y las respuestas solo duran durante la visita al sector. Ninguna decisión modifica la memoria ni publica una entrega.
+
 ## Cierre e informe de ejemplo
 
 Tras responder, pulsa **Consultar resultado**. Impacto reúne la decisión local, la evidencia de la web y la ejecución móvil sin confirmar. Un enlace como `/demo#banca/impacto` abre el resumen sin compartir la respuesta. Si la visita acaba de empezar aparece «Decisión pendiente». La historia del equipo es ficticia y se mantiene separada de las acciones del visitante. El informe HTML se genera en el navegador, sin sesión, datos de clientes ni enlaces a paneles privados.
