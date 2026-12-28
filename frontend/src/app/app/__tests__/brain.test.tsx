@@ -1,12 +1,12 @@
 // @vitest-environment jsdom
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import BrainPage from "@/app/app/brain/page";
 
-const state = vi.hoisted(() => ({ project: "pagos & envíos", org: "org" }));
+const state = vi.hoisted(() => ({ project: "pagos & envíos", org: "org", user: "qa" }));
 vi.mock("@/components/providers/auth-provider", () => ({
-  useAuth: () => ({ accessToken: "token", user: { id: "qa" } }),
+  useAuth: () => ({ accessToken: "token", user: { id: state.user } }),
 }));
 vi.mock("@/components/providers/org-provider", () => ({ useActiveOrg: () => ({ activeOrgId: state.org }) }));
 vi.mock("@/components/providers/project-provider", () => ({
@@ -33,9 +33,11 @@ function setup(payload: object, status = 200) {
 
 afterEach(() => {
   cleanup();
+  vi.useRealTimers();
   vi.unstubAllGlobals();
   history.replaceState(null, "", "/app/brain");
   state.org = "org";
+  state.user = "qa";
   state.project = "pagos & envíos";
 });
 
@@ -265,4 +267,131 @@ it("actualiza el destino del informe al navegar sin cambiar de fragmento", async
   history.replaceState(null, "", "/app/brain?informe=p1#relevo");
   fireEvent(window, new PopStateEvent("popstate"));
   expect(await screen.findByText("Iniciar ensayo")).toBeVisible();
+});
+
+const savedAt = "2026-12-28T08:03:00Z";
+function receipt(version: number) {
+  return new Response(JSON.stringify({ ok: true, version, draft_saved_at: savedAt }));
+}
+
+async function startDraft() {
+  const fetcher = setup({ ...data, drills: [drill] });
+  fireEvent.click(await screen.findByRole("button", { name: /^Relevo/ }));
+  vi.useFakeTimers();
+  fireEvent.click(screen.getByRole("radio", { name: "Sin ayuda" }));
+  const note = screen.getByLabelText("Evidencia y resultado");
+  fireEvent.change(note, { target: { value: "Primera nota" } });
+  return { fetcher, note };
+}
+
+const advance = (ms = 1200) => act(async () => { await vi.advanceTimersByTimeAsync(ms); });
+
+it("agrupa cambios y conserva lo que se escribe mientras espera la confirmación", async () => {
+  const { fetcher, note } = await startDraft();
+  let resolve!: (response: Response) => void;
+  fetcher.mockImplementationOnce(() => new Promise<Response>(done => { resolve = done; }));
+  await advance(1199);
+  expect(fetcher).toHaveBeenCalledTimes(1);
+  await advance(1);
+  expect(screen.getByText("Guardando…")).toBeVisible();
+  expect(screen.getByText("Guardar borrador")).toBeDisabled();
+  fireEvent.change(note, { target: { value: "Segunda nota" } });
+  await advance(2000);
+  expect(fetcher).toHaveBeenCalledTimes(2);
+  await act(async () => { resolve(receipt(4)); });
+  expect(note).toHaveValue("Segunda nota");
+  expect(screen.getByText(/Cambios sin guardar/)).toBeVisible();
+  fetcher.mockResolvedValueOnce(receipt(5));
+  await advance();
+  expect(fetcher).toHaveBeenLastCalledWith(expect.anything(), expect.objectContaining({
+    body: JSON.stringify({ action: "save", answers: [
+      { outcome: "independent", note: "Segunda nota", minutes: 0, interventions: 0 },
+    ], drill_id: "d", version: 4 }),
+  }));
+  expect(screen.getByText(/Borrador guardado/).querySelector("time")).toHaveAttribute("datetime", savedAt);
+  expect(screen.getByText("Guardar borrador")).toBeDisabled();
+  await advance(4000);
+  expect(fetcher).toHaveBeenCalledTimes(3);
+});
+
+it("recupera la versión confirmada al recargar y la usa para enviar", async () => {
+  const answers = [{ outcome: "independent", note: "Guardada", minutes: 2, interventions: 0 }];
+  const fetcher = setup({ ...data, drills: [{ ...drill, answers, version: 6, draft_saved_at: savedAt }] });
+  fireEvent.click(await screen.findByRole("button", { name: /^Relevo/ }));
+  expect(screen.getByDisplayValue("Guardada")).toBeVisible();
+  expect(screen.getByText(/Última confirmación/)).toBeVisible();
+  fireEvent.click(screen.getByText("Enviar a revisión"));
+  await waitFor(() => expect(fetcher).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({
+    body: JSON.stringify({ action: "submit", answers, drill_id: "d", version: 6 }),
+  })));
+});
+
+it("mantiene la nota sin conexión, reanuda al volver y permite reintentar un fallo", async () => {
+  const { fetcher, note } = await startDraft();
+  fireEvent(window, new Event("offline"));
+  await advance(3000);
+  expect(fetcher).toHaveBeenCalledTimes(1);
+  expect(screen.getByText("Sin conexión")).toBeVisible();
+  // React Query vuelve a comprobar la versión del panel antes de guardar.
+  fetcher.mockResolvedValueOnce(new Response(JSON.stringify({ ...data, drills: [drill] })));
+  fetcher.mockRejectedValueOnce(new TypeError("network"));
+  fireEvent(window, new Event("online"));
+  await advance(10);
+  await advance();
+  expect(screen.getByRole("alert")).toHaveTextContent("No se pudo confirmar");
+  expect(note).toHaveValue("Primera nota");
+  await advance(3000);
+  expect(fetcher).toHaveBeenCalledTimes(3);
+  fetcher.mockResolvedValueOnce(receipt(4));
+  fireEvent.click(screen.getByText("Reintentar guardado"));
+  await advance(0);
+  expect(screen.getByText(/Borrador guardado/)).toBeVisible();
+});
+
+it("detiene las escrituras cuando otra pestaña ha guardado antes", async () => {
+  const { fetcher, note } = await startDraft();
+  fetcher.mockResolvedValueOnce(new Response("{}", { status: 409 }));
+  await advance();
+  expect(screen.getByRole("alert")).toHaveTextContent("otra sesión");
+  expect(note).toHaveValue("Primera nota");
+  expect(screen.getByText("Guardar borrador")).toBeDisabled();
+  await advance(5000);
+  expect(fetcher).toHaveBeenCalledTimes(2);
+  vi.useRealTimers();
+  fetcher.mockResolvedValueOnce(new Response(JSON.stringify({ ...data, drills: [{ ...drill, version: 4,
+    answers: [{ outcome: "independent", note: "Otra pestaña", minutes: 2, interventions: 0 }] }] })));
+  fireEvent.click(screen.getByRole("button", { name: "Actualizar" }));
+  fireEvent.click(await screen.findByText("Cargar versión guardada"));
+  expect(screen.getByDisplayValue("Otra pestaña")).toBeVisible();
+});
+
+it("cancela el guardado pendiente al desmontar el proyecto", async () => {
+  const { fetcher } = await startDraft();
+  cleanup();
+  await advance();
+  expect(fetcher).toHaveBeenCalledTimes(1);
+});
+
+it("aísla notas y cancela la petición en curso al cambiar de cuenta", async () => {
+  const client = new QueryClient();
+  let signal: AbortSignal | undefined;
+  vi.stubGlobal("fetch", vi.fn(async (_url: string, init: RequestInit) => {
+    if (init.method === "POST") {
+      signal = init.signal ?? undefined;
+      return new Promise<Response>(() => {});
+    }
+    return new Response(JSON.stringify({ ...data, drills: [drill] }));
+  }));
+  history.replaceState(null, "", "/app/brain#relevo");
+  const page = () => <QueryClientProvider client={client}><BrainPage /></QueryClientProvider>;
+  const view = render(page());
+  fireEvent.click(await screen.findByRole("radio", { name: "Sin ayuda" }));
+  fireEvent.change(screen.getByLabelText("Evidencia y resultado"), { target: { value: "Nota privada" } });
+  fireEvent.click(screen.getByText("Guardar borrador"));
+  expect(signal?.aborted).toBe(false);
+  state.user = "otra";
+  view.rerender(page());
+  expect(signal?.aborted).toBe(true);
+  expect(await screen.findByRole("radio", { name: "Sin ayuda" })).not.toBeChecked();
+  expect(screen.queryByDisplayValue("Nota privada")).toBeNull();
 });

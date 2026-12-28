@@ -27,7 +27,11 @@ En **Relevo**, revisa las tareas e inicia el ensayo. Si han cambiado entre la vi
 
 Realiza cada tarea en pruebas. El recorrido permite volver a una tarea o saltar a otra. Registra el resultado, los minutos y las intervenciones. Para una tarea autónoma indica cero intervenciones. Con ayuda debe haber al menos una. Si te bloqueas explica qué información necesitas. Emplea datos ficticios y evita pegar credenciales, contactos o datos personales en las notas.
 
-**Pulsa Guardar borrador antes de salir.** Puedes guardar una tarea a medias, incluso sin minutos o sin nota. Solo tú puedes abrir el borrador. Al navegar por la aplicación hay una copia temporal en memoria durante unos 30 minutos, separada por organización, cuenta y ensayo. Recargar o cerrar la pestaña elimina esa copia. Si otra sesión guardó una versión nueva, copia las notas que quieras conservar antes de pulsar **Cargar versión guardada**.
+**El ensayo guarda tus cambios automáticamente** tras 1,2 segundos sin escribir. Puedes seguir escribiendo durante el guardado o pulsar **Guardar borrador** para adelantarlo. Se admiten tareas incompletas. La última confirmación indica cuándo guardó el servidor. Al recargar se recupera esa versión, también en las repeticiones.
+
+Si pierdes la conexión, mantén la pestaña abierta. Al volver la red se comprueba el panel y se reanuda el guardado. Si falla, pulsa **Reintentar guardado**. Las ediciones pendientes se conservan temporalmente en memoria, separadas por organización, cuenta y ensayo. Recargar o cerrar la pestaña elimina los cambios sin confirmar.
+
+Si otra pestaña guardó antes, se detienen las escrituras. Copia las notas que quieras conservar, pulsa **Actualizar** y después **Cargar versión guardada**. Esta última acción reemplaza la copia local.
 
 Puedes enviarlo cuando todas las tareas tengan respuesta y retirarlo mientras siga pendiente. Los responsables ven hasta diez envíos pendientes, empezando por los más antiguos. Desde el panel pueden justificar la validación del conjunto o pedir cambios. Cada participante ve sus ensayos y los responsables ven los del proyecto, con un historial de hasta diez validados.
 

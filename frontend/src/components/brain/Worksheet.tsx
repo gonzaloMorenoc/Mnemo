@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { useQueryClient } from "@tanstack/react-query";
+import { useDraft } from "./useDraft";
 import { ArrowLeft, ArrowRight, Check, CircleAlert, Send } from "lucide-react";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription,
   AlertDialogTitle, AlertDialogTrigger } from "@/components/ui/alert-dialog";
@@ -15,37 +15,22 @@ function complete(a: Answer | null) {
     a.interventions >= (a.outcome === "assisted" ? 1 : 0) && a.interventions <= 100 && Number.isInteger(a.interventions);
 }
 
-type Edits = { version: number; answers: Drill["answers"] };
-
-// Solo en memoria de esta sesión. El cambio de página o proyecto no descarta
-// un apunte ni permite que otra cuenta lo recupere.
-export function draftKey(org: string, user: string, id: string) {
-  return ["drill-edits", org, user, id];
-}
-
 export function Worksheet({ drill, scope }: { drill: Drill; scope: Scope }) {
-  const cache = useQueryClient();
-  const localKey = draftKey(scope.orgId, scope.userId, drill.id);
-  // El estado de un input controlado debe actualizarse en el mismo evento.
-  // La caché solo guarda una copia para volver tras navegar dentro de la app.
-  const [edits, setEdits] = useState<Edits | null>(() => cache.getQueryData<Edits>(localKey) ?? null);
-  function remember(value: Edits | null) {
-    setEdits(value);
-    cache.setQueryData(localKey, value);
-  }
-  const answers = edits?.answers ?? drill.tasks.map((_, i) => drill.answers[i] ?? null);
+  const draft = useDraft(drill, scope);
+  const { answers, edits, confirmed, stale, valid, online, status } = draft;
   const [index, setIndex] = useState(() => Math.max(0, answers.findIndex(a => !complete(a))));
   const heading = useRef<HTMLHeadingElement>(null);
   const answer = answers[index];
   const done = answers.filter(complete).length;
   const task = drill.tasks[index];
-  const stale = edits && edits.version !== drill.version;
-  const key = { drill_id: drill.id, version: drill.version };
+  const key = { drill_id: drill.id, version: confirmed.version };
   const full = done === answers.length;
-  const valid = answers.every(a => !a || (
-    Number.isInteger(a.minutes) && a.minutes >= 0 && a.minutes <= 1440 &&
-    Number.isInteger(a.interventions) && a.interventions >= 0 && a.interventions <= 100));
-  const locked = scope.busy || !!stale;
+  const locked = scope.busy || stale || status === "conflict";
+  const actionsDisabled = locked || status === "saving" || !online;
+  const message = stale || status === "conflict" ? "Conflicto de versiones"
+    : status === "saving" ? "Guardando…"
+    : !online ? "Sin conexión" : status === "failed" ? "Guardado sin confirmar"
+    : edits ? "Cambios sin guardar" : confirmed.answers.length ? "Borrador guardado" : "Sin respuestas";
   const ready = index === answers.length - 1;
 
   useEffect(() => {
@@ -56,7 +41,7 @@ export function Worksheet({ drill, scope }: { drill: Drill; scope: Scope }) {
   }, [edits]);
 
   function edit(value: Answer) {
-    remember({ version: edits?.version ?? drill.version, answers: answers.map((a, i) => i === index ? value : a) });
+    draft.edit(answers.map((a, i) => i === index ? value : a));
   }
   function selectTask(next: number) {
     setIndex(next);
@@ -66,29 +51,41 @@ export function Worksheet({ drill, scope }: { drill: Drill; scope: Scope }) {
     <div className={styles.sectionHeader}>
       <div>
         <h2 className={styles.heading}>{drill.tasks[0]?.solution ? "Repetición de una tarea" : "Mi ensayo"}</h2>
-        <p className={styles.hint}>{done} de {answers.length} tareas registradas · {edits ? "Cambios sin guardar" : "Borrador guardado"}</p>
+        <p className={styles.hint}>{done} de {answers.length} tareas registradas</p>
+        <p role="status" className={styles.hint}>{message}
+          {confirmed.draft_saved_at && <> · Última confirmación{" "}
+            <time dateTime={confirmed.draft_saved_at}>{new Date(confirmed.draft_saved_at).toLocaleString("es-ES",
+              { dateStyle: "short", timeStyle: "medium" })}</time></>}
+        </p>
       </div>
       <div className={styles.actions}>
         <AlertDialog>
-          <AlertDialogTrigger className={styles.discard} disabled={locked}>Descartar</AlertDialogTrigger>
+          <AlertDialogTrigger className={styles.discard} disabled={actionsDisabled}>Descartar</AlertDialogTrigger>
           <AlertDialogContent>
             <AlertDialogTitle>¿Descartar el ensayo?</AlertDialogTitle>
             <AlertDialogDescription>Se borrarán las respuestas de este ensayo, incluidas las guardadas.</AlertDialogDescription>
             <div className="mt-5 flex justify-end gap-3">
               <AlertDialogCancel>Cancelar</AlertDialogCancel>
-              <AlertDialogAction className="bg-red-700 hover:bg-red-800"
+              <AlertDialogAction disabled={actionsDisabled} className="bg-red-700 hover:bg-red-800"
                 onClick={() => scope.send({ action: "discard", ...key })}>Descartar ensayo</AlertDialogAction>
             </div>
           </AlertDialogContent>
         </AlertDialog>
-        <button className={styles.secondary} disabled={locked || !valid || !edits}
-          onClick={() => scope.send({ action: "save", answers, ...key })}>Guardar borrador</button>
+        <button className={styles.secondary} disabled={!draft.canSave}
+          onClick={draft.save}>{status === "failed" ? "Reintentar guardado" : "Guardar borrador"}</button>
       </div>
     </div>
     {drill.feedback && <p className={styles.notice}>Revisión de {drill.reviewer} · {drill.feedback}</p>}
+    {!stale && status === "conflict" && <p role="alert" className={styles.notice}>
+      El borrador cambió en otra sesión. Copia tus notas y pulsa «Actualizar» para consultar la versión guardada.
+    </p>}
+    {!stale && status === "failed" && online && <p role="alert" className={styles.notice}>
+      No se pudo confirmar el guardado. Conservamos tus cambios en esta pestaña. Reintenta antes de salir.
+    </p>}
+    {!online && edits && <p className={styles.notice}>Mantén abierta esta pestaña. Volveremos a intentar el guardado cuando recuperes la conexión.</p>}
     {stale && <div role="alert" className={styles.notice}>
       El borrador guardado cambió en otra sesión. Copia tus notas antes de cargar la versión nueva.
-      {" "}<button className={styles.link} onClick={() => remember(null)}>Cargar versión guardada</button>
+      {" "}<button className={styles.link} onClick={draft.loadSaved}>Cargar versión guardada</button>
     </div>}
     <div className={styles.worksheet}>
       <nav className={styles.path} aria-label="Tareas del ensayo">
@@ -148,7 +145,7 @@ export function Worksheet({ drill, scope }: { drill: Drill; scope: Scope }) {
           answer && !complete(answer) && <p className={styles.hint}>Puedes guardar la tarea incompleta. Para enviarla, indica los minutos{answer.outcome === "assisted" && ", al menos una intervención"} y el resultado por escrito.</p>}
         <div className={styles.controls}>
           <button type="button" className={styles.link} disabled={!index} onClick={() => selectTask(index - 1)}><ArrowLeft size={16} />Anterior</button>
-          {full || ready ? <button className={styles.primary} disabled={locked || !full}
+          {full || ready ? <button className={styles.primary} disabled={actionsDisabled || !full}
             onClick={() => scope.send({ action: "submit", answers, ...key })}>Enviar a revisión <Send size={15} /></button> :
             <button className={styles.primary} onClick={() => selectTask(index + 1)}>Siguiente <ArrowRight size={16} /></button>}
         </div>

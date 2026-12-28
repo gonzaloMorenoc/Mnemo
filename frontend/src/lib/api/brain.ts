@@ -20,7 +20,9 @@ export type Recovery = {
     status: "compared" | "changed" | "pending" | "open" | "ready";
   }[];
 };
+export type DraftReceipt = { version: number; draft_saved_at: string };
 export type Drill = {
+  draft_saved_at?: string | null;
   comparable?: boolean | null;
   id: string;
   version: number;
@@ -62,7 +64,7 @@ export type Brain = {
 type Existing = { drill_id: string; version: number };
 export type Command =
   | { action: "start"; task_signature: string }
-  | (Existing & { action: "save" | "submit"; answers: (Answer | null)[] })
+  | (Existing & { action: "submit"; answers: (Answer | null)[] })
   | (Existing & { action: "return" | "validate"; feedback: string })
   | (Existing & { action: "discard" | "withdraw" })
   | (BlockerKey & { action: "resolve" | "repeat" });
@@ -91,6 +93,10 @@ export function brainApi(token: string, orgId: string, project: string) {
   return {
     report: (signal?: AbortSignal) => apiRequest<ExecutiveReport>(`/api/v2/brain/report?${params}`, "GET", { token, signal }),
     load: () => apiRequest<Brain>(`/api/v2/brain?${params}`, "GET", { token }),
+    save: (drill_id: string, version: number, answers: Drill["answers"], signal: AbortSignal) =>
+      apiRequest<DraftReceipt & { ok: boolean }>(`/api/v2/brain/drills?${params}`, "POST", {
+        token, signal, body: { action: "save", answers, drill_id, version },
+      }),
     change: (body: Command) => apiRequest<{ ok: boolean }>(`/api/v2/brain/drills?${params}`, "POST", { token, body }),
   };
 }

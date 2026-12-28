@@ -118,7 +118,7 @@ export function Drills(scope: Scope) {
         {data.role !== "viewer" && data.reviewer_available === false &&
           <p className={styles.notice}>Puedes practicar y guardar tus respuestas. Para validar el ensayo hace falta otra persona con rol de administrador o propietario.</p>}
         {data.role === "viewer" ? <p className="flex items-center gap-2"><LockKeyhole size={16} />Para realizar un ensayo necesitas el rol de miembro.</p>
-          : current?.state === "draft" ? <Worksheet key={current.id + current.version} drill={current} scope={scope} />
+          : current?.state === "draft" ? <Worksheet key={current.id} drill={current} scope={scope} />
           : current ? <Attempt drill={current} scope={scope} /> : <Preview scope={scope} />}
       </div>
       <RecoveryPanel scope={scope} active={!!current} />

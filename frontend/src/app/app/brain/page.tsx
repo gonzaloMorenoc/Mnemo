@@ -12,7 +12,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Atlas } from "@/components/brain/Atlas";
 import { Portfolio } from "@/components/brain/Portfolio";
 import { Drills } from "@/components/brain/Drills";
-import { draftKey } from "@/components/brain/Worksheet";
+import { draftKey } from "@/components/brain/useDraft";
 import { Overview } from "@/components/brain/Overview";
 import { brainApi } from "@/lib/api/brain";
 import { ApiClientError } from "@/lib/api/client";
@@ -40,10 +40,10 @@ function Board({ orgId, project, token, userId }: { orgId: string; project: stri
   const mutation = useMutation({
     mutationFn: api.change,
     onSuccess: async (_, cmd) => {
-      toast.success(({ start: "Ensayo iniciado", save: "Borrador guardado", submit: "Enviado a revisión",
+      toast.success(({ start: "Ensayo iniciado", submit: "Enviado a revisión",
         discard: "Borrador descartado", withdraw: "Ensayo retirado", validate: "Ensayo validado", return: "Cambios solicitados",
         resolve: "Solución vinculada", repeat: "Repetición iniciada" })[cmd.action]);
-      if (cmd.action === "save" || cmd.action === "discard" || cmd.action === "submit") {
+      if (cmd.action === "discard" || cmd.action === "submit") {
         cache.removeQueries({ queryKey: draftKey(orgId, userId, cmd.drill_id), exact: true });
       }
       await query.refetch();

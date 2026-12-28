@@ -246,10 +246,14 @@ def test_project_drill_review_and_blocker_lifecycle(org):
         with pytest.raises(Conflict):
             change(**qa, command=Record(**key, action="submit", answers=[answer, None]))
         save = Record(**key, action="save", answers=[answer, None])
-        change(**qa, command=save)
+        receipt = change(**qa, command=save)
+        assert receipt["version"] == 2 and receipt["draft_saved_at"].tzinfo
         with pytest.raises(Conflict):
-            change(**qa, command=save)
-        assert dashboard(**qa)["drills"][0]["answers"] == [answer, None]
+            change(**qa, command=Record(**key, action="save", answers=[dict(answer, note="Otra pestaña"), None]))
+        restored, = dashboard(**qa)["drills"]
+        assert restored["answers"] == [answer, None]
+        assert restored["draft_saved_at"] == receipt["draft_saved_at"]
+        assert dashboard(**owner)["drills"] == []
         answers = [answer, dict(answer, outcome="blocked", note="Falta la regla", interventions=2)]
         change(**qa, command=Record(drill_id=d["id"], version=2, action="submit", answers=answers))
         assert not dashboard(**owner)["blockers"]

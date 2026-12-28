@@ -112,7 +112,7 @@ def dashboard(*, org_id, project, user_id):
         # y el historial tienen límites independientes para no ocultar el ensayo propio.
         cur.execute("""
             with visible as (
-                select d.id, d.comparable, d.version, d.state, d.tasks, d.answers, d.feedback, d.started_at,
+                select d.id, d.draft_saved_at, d.comparable, d.version, d.state, d.tasks, d.answers, d.feedback, d.started_at,
                        d.submitted_at, d.reviewed_at, d.participant=%(user)s as mine,
                        coalesce(nullif(p.display_name,''), left(d.participant::text,8)) as participant,
                        coalesce(nullif(r.display_name,''), left(d.reviewer::text,8)) as reviewer
@@ -240,9 +240,11 @@ def change(*, org_id, project, user_id, command):
             cur.execute("""
                 update public.handover_drills set answers=%s, version=version+1,
                   state=case when %s then 'submitted' else 'draft' end,
-                  submitted_at=case when %s then now() end where id=%s
-            """, (Jsonb(answers), action == "submit", action == "submit", drill["id"]))
-            return
+                  submitted_at=case when %s then now() end,
+                  draft_saved_at=case when %s then clock_timestamp() end
+                where id=%s returning version, draft_saved_at
+            """, (Jsonb(answers), action == "submit", action == "submit", action == "save", drill["id"]))
+            return cur.fetchone() if action == "save" else None
 
         if drill["mine"] or drill["original_author"] or role not in ADMINS or drill["state"] != "submitted":
             raise PermissionError

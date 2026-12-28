@@ -228,14 +228,14 @@ El gate publica `failure` para `no-apto` y `sin_confirmar`, `neutral` para `apto
 
 ## Project Brain y ensayos de relevo
 
-Requiere las migraciones `041_handover_drills.sql` y `042_handover_repeats.sql`. Salvo la cartera, las rutas reciben `org_id` (UUID) y `project` (clave de un proyecto activo, hasta 300 caracteres) en la consulta. La sesión identifica a la persona. Las escrituras se registran en PostgreSQL y el cliente vuelve a consultar el panel.
+Requiere las migraciones `041_handover_drills.sql`, `042_handover_repeats.sql` y `043_handover_draft_saved_at.sql`. Salvo la cartera, las rutas reciben `org_id` (UUID) y `project` (clave de un proyecto activo, hasta 300 caracteres) en la consulta. La sesión identifica a la persona. Las escrituras se registran en PostgreSQL y el cliente vuelve a consultar el panel salvo para el guardado de borradores.
 
 | Método | Ruta | Respuesta | Auth |
 |---|---|---|---|
 | `GET` | `/v2/brain` | Índice, pruebas observadas, señales priorizadas, referencias, tareas sugeridas, ensayos visibles y bloqueos | JWT + miembro de la organización |
 | `GET` | `/v2/brain/portfolio` | Solo recibe `org_id`. Agregados de proyectos activos de la organización | JWT y owner/admin |
 | `GET` | `/v2/brain/report` | Resumen agregado del proyecto en una lectura consistente, sin paginación ni notas | JWT y owner/admin |
-| `POST` | `/v2/brain/drills` | `{"ok":true}` | JWT y rol según la acción |
+| `POST` | `/v2/brain/drills` | `{"ok":true}` y, para `save`, la nueva `version` y `draft_saved_at` (fecha ISO 8601) | JWT y rol según la acción |
 
 La cartera devuelve `org_id` y `projects`. Cada fila contiene `id`, `key`, `name`, `last_review`, `blockers`, `repeated` (subconjunto de bloqueos abiertos), `evidence` y su desglose `ready`, `pending`, `changed`. Los valores nulos indican ausencia de datos. El servidor comprueba la pertenencia y el rol en la misma transacción de lectura que calcula los indicadores.
 

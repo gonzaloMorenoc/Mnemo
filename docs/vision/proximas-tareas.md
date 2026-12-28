@@ -21,6 +21,8 @@ El orden es una recomendación. Las estimaciones son días de trabajo de una per
 
 ## 2. Demostrar que la memoria resuelve bloqueos
 
+**M06 · 28 de diciembre** · [Autoguardado y recuperación](../functional/project-brain.md) implementados en la PR #159. Aplicar `043_handover_draft_saved_at.sql` después de la 042 y antes de actualizar la API. Las respuestas sin confirmar permanecen en memoria.
+
 **Seguimiento del 17 de diciembre** · M07, M08 y M09 implementadas y verificadas en local. El [informe ejecutivo](../functional/project-brain.md#exportar-el-informe-para-el-cliente) se descarga en HTML imprimible. Antes de usarlas en un entorno compartido, aplicar la migración `042_handover_repeats.sql` y desplegar el backend y el frontend. Falta validar con participantes reales en M05. [Guía de la repetición](../functional/project-brain.md#comprobar-si-la-solución-funciona).
 
 Partir del [flujo actual de Project Brain](../functional/project-brain.md). Ya existen ensayos, validación independiente y fichas que resuelven bloqueos. Conservar su historial.

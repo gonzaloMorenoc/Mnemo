@@ -117,5 +117,5 @@ def report(org_id: UUID, project: str = Query(min_length=1, max_length=300),
 def record(command: Annotated[Start | Revert | Record | Review | Resolve | Repeat, Body(discriminator="action")],
            org_id: UUID, project: str = Query(min_length=1, max_length=300),
            user: AuthenticatedUser = Depends(get_current_user)):
-    _execute(drills.change, org_id=str(org_id), project=project, user_id=user.user_id, command=command)
-    return {"ok": True}
+    confirmation = _execute(drills.change, org_id=str(org_id), project=project, user_id=user.user_id, command=command)
+    return {"ok": True, **(confirmation or {})}
