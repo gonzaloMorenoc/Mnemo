@@ -7,7 +7,7 @@ import { CitedSources } from "@/components/knowledge/CitedSources";
 import { ReviewSource } from "@/components/knowledge/KnowledgeInsights";
 import dynamic from "next/dynamic";
 
-import { dependency, type Card, type Analysis } from "./analysis";
+import { count, dependency, type Card, type Analysis } from "./analysis";
 import s from "./brain.module.css";
 import h from "./health.module.css";
 
@@ -48,7 +48,7 @@ function Timeline({ data, render }: Content) {
     <label className="block">Filtrar por título, dominio o campo
       <input type="search" className={s.input} value={search} onChange={e => setSearch(e.target.value)} />
     </label>
-    <p role="status">{events.length} revisiones{data.truncated && " · Solo se incluyen las últimas 200"}</p>
+    <p role="status">{count(events.length, "revisión", "revisiones")}{data.truncated && " · Solo se incluyen las últimas 200"}</p>
     <ol className="ml-1 border-l border-slate-300">{events.map(event => <li className="relative pb-6 pl-5" key={event.id + "/" + event.revision}>
       <span className="absolute -left-1 top-1.5 size-2 rounded-full bg-blue-700" />
       <time className={s.caption} dateTime={event.at}>{date(event.at)} · v{event.revision}</time>
@@ -80,7 +80,7 @@ function Team({ data, render }: Content) {
       const none = cards.filter(c => c.assessed && !c.independent).length;
       const minimum = unknown ? "Sin calcular" : String(Math.min(...cards.map(c => c.independent ?? 0)));
       return <details key={domain} className="border-t py-4">
-        <summary><b>{domain}</b> · {cards.length} fichas · Mínimo de personas autónomas por ficha · {minimum}
+        <summary><b>{domain}</b> · {count(cards.length, "ficha")} · Mínimo de personas autónomas por ficha · {minimum}
           <span className="mt-1 block text-slate-600">{single} con una persona · {none} sin autonomía · {unknown} sin evaluar · {cards.length - single - unknown - none} con respaldo</span>
         </summary>
         {cards.map(card => <div key={card.id} className="mt-5">
@@ -98,7 +98,7 @@ function Release({ data, render }: Content) {
   const report = data.release;
   if (!report) return <p>Sin ejecuciones. <Link className={s.link} href="/app/integrations">Conectar el CI</Link></p>;
   return <section className="space-y-5">
-    <div className={h.action}><h3 className={s.heading}>{verdicts[report.verdict]}</h3>
+    <div className={h.action} data-verdict={report.verdict}><h3 className={s.heading}>{verdicts[report.verdict]}</h3>
       <p>Última ejecución frente a la anterior, por nombre exacto de prueba. Confirma que ambas cubren la misma suite. La decisión de publicar corresponde al equipo.</p>
       {report.stale && <p>La ejecución tiene al menos 90 días.</p>}
       {report.runs.length < 2 && <p>Falta una ejecución anterior para comparar.</p>}
@@ -106,9 +106,9 @@ function Release({ data, render }: Content) {
     <div className="flex flex-wrap gap-4">{report.runs.map((run, i) => <Link key={run.id} className={s.link} href={runLink(run.id)}>
       {i ? "Anterior" : "Candidata"} · {date(run.at)} ↗</Link>)}</div>
     {report.runs.length > 1 && !report.baseline && <p>La ejecución anterior no tiene resultados en la muestra.</p>}
-    <p>{report.totals.pass ?? 0} superadas · {report.totals.fail ?? 0} fallidas · {report.totals.flaky ?? 0} intermitentes · {report.totals.skipped ?? 0} omitidas</p>
+    <p>{count(report.totals.pass ?? 0, "superada")} · {count(report.totals.fail ?? 0, "fallida")} · {count(report.totals.flaky ?? 0, "intermitente")} · {count(report.totals.skipped ?? 0, "omitida")}</p>
     <h3 className={s.heading}>Señales de regresión</h3>
-    <p>{report.counts.regression ?? 0} regresiones · {report.counts.missing ?? 0} ausentes · {report.counts.recovered ?? 0} recuperadas</p>
+    <p>{count(report.counts.regression ?? 0, "regresión", "regresiones")} · {count(report.counts.missing ?? 0, "ausente")} · {count(report.counts.recovered ?? 0, "recuperada")}</p>
     <ul>{report.changes.map(c => <li key={c.name} className="border-t py-2"><b>{states[c.kind]}</b> · <code>{c.name}</code>
       <span className="block text-slate-600">{c.before ? states[c.before] : "Sin registro"} → {c.status ? states[c.status] : "Sin registro"}</span>
     </li>)}</ul>
@@ -171,7 +171,7 @@ export function AnalysisPanel({ section, navigate, orgId, userId, project, token
     {!card.tests.length && <p>Sin pruebas vinculadas.</p>}
     {card.tests.map(test => <p key={test.name}><code>{test.name}</code> · {test.status ? states[test.status] : "Sin resultado"}
       {test.run && <> · <Link className={s.link} href={runLink(test.run)}>Ver ejecución ↗</Link></>}</p>)}
-    {card.more > 0 && <p>Hay otras {card.more} pruebas fuera de la muestra.</p>}
+    {card.more > 0 && <p>Quedan fuera de la muestra · {count(card.more, "prueba")}.</p>}
   </div>;
   return <section>
     <div className={h.header}><div><p className={s.caption}>Análisis del proyecto</p>

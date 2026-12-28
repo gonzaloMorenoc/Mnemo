@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { compareContracts, maxBytes } from "./openapi";
-import { matchingCards, type Card } from "./analysis";
+import { count, matchingCards, type Card } from "./analysis";
 import s from "./brain.module.css";
 
 export function Contracts({ cards, render }: { cards: Card[]; render: (card: Card) => React.ReactNode }) {
@@ -36,11 +36,11 @@ export function Contracts({ cards, render }: { cards: Card[]; render: (card: Car
     <button className={s.primary} disabled={busy || files.includes(null)} onClick={compare}>Comparar contratos</button>
     <p>Para enlazar pruebas, añade <code>api:POST /pagos</code> y <code>test:nombre</code> a la misma ficha. Revisa cada ficha antes de guardar cambios en la memoria.</p>
     {error && <p role="alert" className={s.notice}>{error}</p>}
-    {changes && <p role="status">{changes.length ? changes.length + " cambios · " + changes.filter(c => c.risk).length + " posibles incompatibilidades" : "Sin cambios en las operaciones ni nuevos requisitos detectados."}</p>}
+    {changes && <p role="status">{changes.length ? count(changes.length, "cambio") + " · " + count(changes.filter(c => c.risk).length, "posible incompatibilidad", "posibles incompatibilidades") : "Sin cambios en las operaciones ni nuevos requisitos detectados."}</p>}
     {changes?.slice(0, limit).map((change, i) => {
       const matches = matchingCards(cards, change.operation);
       return <details key={i} className="border-t py-3">
-        <summary><b>{change.operation}</b> · {change.reason} · {matches.length} fichas</summary>
+        <summary><b>{change.operation}</b> · {change.reason} · {count(matches.length, "ficha")}</summary>
         {!matches.length && <p className="mt-3">Sin vínculos. Revisa la cobertura de <code>api:{change.operation}</code>.</p>}
         {matches.map(render)}
       </details>;

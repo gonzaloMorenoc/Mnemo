@@ -26,3 +26,7 @@ export function matchingCards(cards: Card[], operation: string) {
   return cards.filter(card => card.operations.includes(operation) ||
     card.tests.some(test => test.name === operation));
 }
+
+export function count(n: number, singular: string, plural = singular + "s") {
+  return n + " " + (n === 1 ? singular : plural);
+}
