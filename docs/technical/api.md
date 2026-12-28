@@ -237,6 +237,8 @@ Requiere las migraciones `041_handover_drills.sql`, `042_handover_repeats.sql` y
 | `GET` | `/v2/brain/report` | Resumen agregado del proyecto en una lectura consistente, sin paginación ni notas | JWT y owner/admin |
 | `POST` | `/v2/brain/drills` | `{"ok":true}` y, para `save`, la nueva `version` y `draft_saved_at` (fecha ISO 8601) | JWT y rol según la acción |
 
+El panel incluye `health` con `days`, `partial`, `critical` (fichas marcadas), `total`, `urgent`, `counts` por categoría e `items`. Las claves ausentes de `counts` equivalen a cero hallazgos en la muestra. Cada elemento contiene `kind`, `priority` (1 alta, 2 media, 3 baja), `reason`, `action`, `refs` y `affected`. Puede incluir extractos de conflicto o el nombre, fecha y ejecución de una prueba de ejemplo. Los identificadores de autores no forman parte de la respuesta. Consulta los [criterios de revisión](../functional/project-brain.md#knowledge-health--salud-del-conocimiento).
+
 La cartera devuelve `org_id` y `projects`. Cada fila contiene `id`, `key`, `name`, `last_review`, `blockers`, `repeated` (subconjunto de bloqueos abiertos), `evidence` y su desglose `ready`, `pending`, `changed`. Los valores nulos indican ausencia de datos. El servidor comprueba la pertenencia y el rol en la misma transacción de lectura que calcula los indicadores.
 
 El informe devuelve `project`, `project_id`, `generated_at`, `total`, `open_blockers`, los estados de seguimiento (`ready`, `unresolved`, `pending`, `changed`, `compared`) y los resultados comparables (`recovered`, `assisted`, `blocked`). `outdated` cuenta soluciones que perdieron vigencia tras validar. Las sumas `before_minutes`, `after_minutes`, `before_help` y `after_help` son nulas sin pares comparables. El navegador prepara el HTML sin firma.

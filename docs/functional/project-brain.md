@@ -2,6 +2,22 @@
 
 **Objetivo** — comprobar si otra persona puede tomar una decisión de QA con la memoria disponible y localizar qué le impide trabajar sin ayuda.
 
+## Knowledge Health · Salud del conocimiento
+
+Elige un proyecto y abre **Project Brain → Salud** (`/app/brain#salud`). Empieza por **Solo prioridad alta**. Cada fila explica el motivo y, al abrirla, ofrece una acción y las fuentes con su revisión. Si tienes permiso, puedes corregirlas desde el panel. El análisis se vuelve a calcular al actualizar las fichas. Para incorporar resultados nuevos de CI pulsa **Actualizar**.
+
+| Señal | Qué se comprueba | Cómo contrastarla |
+|---|---|---|
+| Contradicciones posibles | Dos frases de un dominio difieren en una cantidad, negación o término opuesto. | Compara los extractos y verifica si se aplican al mismo caso. |
+| Áreas críticas | Una ficha etiquetada `critico`, `crítico`, `flujo-critico`, `flujo-crítico` o `critical` carece de un procedimiento con enfoque en su dominio y de pasos propios como flujo o procedimiento. | Documenta los pasos. La ausencia de etiquetas impide identificar qué áreas considera críticas el equipo. |
+| Evidencia de pruebas | La última ejecución vinculada no superó la prueba después del cambio en los últimos 90 días. También se avisa de riesgos, reglas y flujos sin prueba vinculada. | Revisa la ejecución destacada. El recuento incluye todas las pruebas afectadas de la ficha. |
+| Autoría concentrada | Al menos dos fichas del mismo dominio y un único autor en las revisiones registradas de ese ámbito. Se omiten los dominios con autoría incompleta. | Usa el relevo para comprobar si otra persona puede aplicar lo documentado. |
+| Vigencia | Han pasado 90 días o más desde la última actualización o creación. | Comprueba si la ficha sigue siendo válida antes de cambiarla. |
+
+Los fallos recientes posteriores al cambio, las contradicciones posibles y las áreas críticas sin procedimiento tienen prioridad alta. La antigüedad por sí sola tiene prioridad baja. Los demás avisos tienen prioridad media. Se cuentan hallazgos, por lo que una misma ficha puede aparecer varias veces. Las barras representan la proporción del total de avisos.
+
+El análisis considera hasta 500 fichas activas del proyecto, 100 ejecuciones y 20.000 resultados. Excluye contactos, datos de prueba y fichas compartidas con toda la organización. Si el panel avisa de una muestra parcial, comprueba los datos fuera de esa muestra antes de decidir. Se muestran hasta 40 hallazgos por categoría y cuatro fichas de ejemplo por dominio.
+
 ## Revisar la cartera de una organización
 
 En **Project Brain → Ver cartera**, un propietario o administrador puede consultar los proyectos activos de la organización seleccionada. Cambiar de cliente cierra la vista. Para comparar, filtra por nombre o clave y pulsa el título de una columna. Otra pulsación invierte el orden. Las filas sin datos quedan al final.

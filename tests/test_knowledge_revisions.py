@@ -506,3 +506,23 @@ def test_portfolio_scopes_projects_and_distinguishes_no_history(org, other_org):
     other, = portfolio(**other_org)["projects"]
     assert other["blockers"] is None and other["id"] != rows["pagos"]["id"]
     assert "Reservado" not in repr(rows)
+
+
+def test_health_distinguishes_recorded_authors_in_same_project(org, other_org):
+    from src.continuity.drills import dashboard
+
+    repo = QaKnowledgeRepository(DBURL, Mock())
+    repo.embedder.embed.return_value = [1.0] + [0.0] * 383
+    args = dict(kind="riesgo", domain="pagos", project="A", tags=["critico"])
+    first = repo.create_item(**org, title="Cobro", **args)
+    repo.create_item(**org, title="Devolución", **args)
+    repo.create_item(**other_org, title="Otro cliente", **args)
+    health = dashboard(**org, project="A")["health"]
+    assert health["counts"]["ownership"] == 1 and health["critical"] == 2
+    assert "Otro cliente" not in repr(health) and org["user_id"] not in repr(health)
+    with psycopg.connect(DBURL) as conn:
+        conn.execute("insert into public.memberships(org_id,user_id,role) values (%s,%s,'admin')",
+                     (org["org_id"], other_org["user_id"]))
+    repo.update_item(org_id=org["org_id"], user_id=other_org["user_id"],
+                     item_id=first["id"], fields={"approach": "Comprobar el primer cobro"})
+    assert not dashboard(**org, project="A")["health"]["counts"].get("ownership")

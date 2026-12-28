@@ -395,3 +395,39 @@ it("aísla notas y cancela la petición en curso al cambiar de cuenta", async ()
   expect(await screen.findByRole("radio", { name: "Sin ayuda" })).not.toBeChecked();
   expect(screen.queryByDisplayValue("Nota privada")).toBeNull();
 });
+
+const healthRef = { title: "Límite de pago", id: "p", revision: 3, project: "A", domain: "Pagos", source: "manual" };
+const health = {
+  total: 2, urgent: 1, days: 90, critical: 0, counts: { conflict: 1, evidence: 1 },
+  items: [
+    { kind: "conflict", priority: 1, reason: "Dos instrucciones", action: "Contrastar",
+      refs: [healthRef, { ...healthRef, id: "q", title: "Cobros" }], quotes: ["3 intentos", "5 intentos"] },
+    { kind: "evidence", priority: 2, reason: "Resultado antiguo", action: "Repetir la prueba",
+      refs: [healthRef], test: "pay", run_id: "a&b", missing: 1, linked: 2 },
+  ],
+};
+
+it("filtra la salud por urgencia y abre la evidencia y ambas revisiones", async () => {
+  setup({ ...data, active: 2, health });
+  fireEvent.click(await screen.findByRole("button", { name: /Salud/ }));
+  expect(location.hash).toBe("#salud");
+  fireEvent.click(screen.getByText("Solo prioridad alta"));
+  expect(screen.queryByText("Resultado antiguo")).toBeNull();
+  fireEvent.click(screen.getByText("Dos instrucciones"));
+  expect(screen.getByText("«3 intentos»")).toBeVisible();
+  expect(screen.getByText("«5 intentos»")).toBeVisible();
+  fireEvent.click(screen.getByRole("button", { name: /Evidencia de pruebas/ }));
+  fireEvent.click(screen.getByText("Resultado antiguo"));
+  expect(screen.getByRole("link", { name: /Ver ejecución/ })).toHaveAttribute("href", "/app/autopilot?run=a%26b");
+  fireEvent.click(screen.getByRole("button", { name: /Áreas críticas/ }));
+  expect(screen.getByText(/Sin fichas marcadas/)).toBeVisible();
+  fireEvent.click(screen.getByRole("button", { name: "Resumen" }));
+  expect(screen.queryByText("Salud del conocimiento")).toBeNull();
+});
+
+it("no interpreta la ausencia de fichas como buena salud ni ofrece crear fichas al lector", async () => {
+  history.replaceState(null, "", "/app/brain#salud");
+  setup({ ...data, role: "viewer", health: { ...health, total: 0, items: [] } });
+  expect(await screen.findByText(/Aún no hay fichas activas/)).toBeVisible();
+  expect(screen.queryByRole("link", { name: "Documentar el proyecto" })).toBeNull();
+});

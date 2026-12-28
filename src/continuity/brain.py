@@ -5,6 +5,7 @@ from datetime import datetime, timezone
 from hashlib import sha256
 
 from src.ai.evidence import PRIVATE_KINDS
+from src.continuity.health import DAYS, authorship, health_report
 from src.continuity.index import read_index
 from src.knowledge.insights import analyze, load_window, _ref, _test_tags
 
@@ -54,10 +55,10 @@ def task_signature(tasks):
     return sha256(json.dumps(tasks, sort_keys=True).encode()).hexdigest()
 
 
-def build_report(items, results, *, project, now, partial, supported):
+def build_report(items, results, *, project, now, partial, supported, authors=None):
     active = [k for k in items if k["project"] == project and k["status"] == "activo"
               and k["kind"] not in PRIVATE_KINDS]
-    insights = analyze(active, results, project=project, days=90, now=now, partial=partial)
+    insights = analyze(active, results, project=project, days=DAYS, now=now, partial=partial)
     latest, families = {}, defaultdict(set)
     for result in results:  # load_window ordena por ejecución y resuelve estados repetidos.
         latest.setdefault(result["test_name"], result)
@@ -103,7 +104,9 @@ def build_report(items, results, *, project, now, partial, supported):
 
     order = ["failure", "conflict", "ci", "guide", "before", "pending", "link", "missing", "support", "age"]
     gaps.sort(key=lambda g: order.index(g["kind"]))
-    return dict(project=project, active=len(active), partial=insights["partial"],
+    health = health_report(active, insights["conflicts"], latest, families, now=now,
+                           authors=authors or {}, partial=insights["partial"])
+    return dict(project=project, health=health, active=len(active), partial=insights["partial"],
                 gap_count=len(gaps), gaps=gaps[:MAX_GAPS], tasks=tasks, task_signature=task_signature(tasks),
                 tests=Counter(r["status"] for r in latest.values()),
                 recent=[dict(name=name, status=r["status"], run_id=r["run_id"], ran_at=r["ran_at"])
@@ -122,6 +125,8 @@ def snapshot(cur, *, org_id, project, user_id):
             where m.org_id=k.org_id and m.project=k.project and m.domain=k.domain
               and m.kind in ('leccion','patron') and m.status='activo')
     """, (org_id, project, [k["id"] for k in items]))
+    supported = {r["id"] for r in cur.fetchall()}
+    authors = authorship(cur, org_id, project, [k["id"] for k in items])
     report = build_report(items, results, project=project, now=datetime.now(timezone.utc),
-                          partial=partial, supported={r["id"] for r in cur.fetchall()})
+                          partial=partial, supported=supported, authors=authors)
     return {**report, "continuity": index}

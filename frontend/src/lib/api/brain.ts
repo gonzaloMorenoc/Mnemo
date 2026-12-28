@@ -40,7 +40,18 @@ export type Drill = {
     independent: number; total: number; autonomy: number; minutes: number; interventions: number; blocked: number;
   };
 };
+export type HealthKind = "conflict" | "coverage" | "evidence" | "ownership" | "age";
+export type HealthReport = {
+  days: number; partial: boolean; total: number; urgent: number; critical: number;
+  counts: Partial<Record<HealthKind, number>>;
+  items: {
+    kind: HealthKind; priority: 1 | 2 | 3; reason: string; action: string;
+    affected: number; refs: KnowledgeReference[]; quotes?: string[];
+    test?: string; run_id?: string | null; ran_at?: string | null; missing?: number; linked?: number;
+  }[];
+};
 export type Brain = {
+  health?: HealthReport;
   project: string;
   role: "owner" | "admin" | "member" | "viewer";
   continuity: ContinuityResponse;
