@@ -50,15 +50,10 @@ def text_from_pdf(data: bytes) -> str:
     """
     try:
         reader = pypdf.PdfReader(io.BytesIO(data))
+        return "\n".join(page.extract_text() or "" for page in reader.pages)
     except Exception as exc:
-        raise ValueError(f"PDF no válido: {exc}") from exc
-
-    pages: list[str] = []
-    for page in reader.pages:
-        extracted = page.extract_text() or ""
-        pages.append(extracted)
-
-    return "\n".join(pages)
+        # El lector también procesa objetos al recorrer las páginas.
+        raise ValueError("PDF no válido o ilegible") from exc
 
 
 def text_from_docx(data: bytes) -> str:
