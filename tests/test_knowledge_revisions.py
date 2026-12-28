@@ -367,6 +367,16 @@ def test_drill_repeat_evidence(org, outcome):
             repeat = Repeat(action="repeat", **key)
             change(**qa, command=repeat)
         check = submit(qa, answer)
+        if outcome == "independent":
+            change(**admin, command=check.model_copy(update={"action": "return"}))
+            # Una fecha anterior no debe ocultar la repetición devuelta.
+            with psycopg.connect(DBURL) as conn:
+                conn.execute("update public.handover_drills set reviewed_at=now()-interval '1 day' where id=%s",
+                             (check.drill_id,))
+            assert executive_report(**admin)["pending"] == 1
+            assert dashboard(**admin)["recovery"]["items"][0]["status"] == "pending"
+            change(**qa, command=Record(action="submit", drill_id=check.drill_id, version=3, answers=[answer]))
+            check = check.model_copy(update={"version": 4})
         assert dashboard(**first)["pending_count"] == 0
         with pytest.raises(PermissionError):
             change(**first, command=check)

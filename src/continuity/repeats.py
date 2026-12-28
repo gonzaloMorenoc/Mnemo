@@ -103,7 +103,9 @@ PAIRS_SQL = """
                 select * from public.handover_drills a
                 where a.repeat_of=d.id and a.repeat_index=b.task_index
                   and a.org_id=d.org_id and a.project=d.project
-                order by a.reviewed_at desc nulls first,a.id limit 1
+                -- Una devolución también tiene reviewed_at. Priorizar el intento
+                -- activo o comparable sobre cualquier intento descartado.
+                order by (a.comparable is distinct from false) desc, a.reviewed_at desc, a.id limit 1
             ) r on true
             where d.org_id=%(org)s and d.project=coalesce(%(project)s::text,d.project)
               and not (d.tasks->0 ? 'solution')

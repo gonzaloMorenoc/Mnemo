@@ -68,7 +68,9 @@ jobs:
           DEMO_STATIC_DIR: ${{ steps.export_demo.outputs.directory }}
         id: public_demo
         timeout-minutes: 7
-        run: npm run e2e:public
+        run: |
+          test -f "${DEMO_STATIC_DIR:?Falta la exportación de la demo}/index.html"
+          npm run e2e:public
 
       - name: Guardar trazas y capturas de la demo
         if: failure() && steps.public_demo.outcome == 'failure'

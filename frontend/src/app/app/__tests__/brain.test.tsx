@@ -10,7 +10,7 @@ vi.mock("@/components/providers/auth-provider", () => ({
 }));
 vi.mock("@/components/providers/org-provider", () => ({ useActiveOrg: () => ({ activeOrgId: state.org }) }));
 vi.mock("@/components/providers/project-provider", () => ({
-  useActiveProject: () => ({ activeProject: state.project, projects: [], setActiveProject: vi.fn() }),
+  useActiveProject: () => ({ activeProject: state.project, projects: state.project ? [{ id: "p1", key: state.project, name: state.project }] : [], setActiveProject: vi.fn() }),
 }));
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 
@@ -231,4 +231,38 @@ it("cancela el informe en curso al cambiar de cliente con un proyecto homónimo"
   expect(signal?.aborted).toBe(true);
   await screen.findByText("Iniciar ensayo");
   expect(screen.queryByText("Descargar informe HTML")).toBeNull();
+});
+
+it.each(["p1", "otro"])("comprueba la identidad del informe para proyectos homónimos (%s)", async id => {
+  const fetcher = setup({ ...data, project: state.project, role: "admin", recovery: { total: 0 } });
+  fireEvent.click(await screen.findByRole("button", { name: /^Relevo/ }));
+  const createObjectURL = vi.fn(() => "blob:informe");
+  vi.stubGlobal("URL", class extends URL { static createObjectURL = createObjectURL; });
+  const click = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
+  try {
+    fetcher.mockResolvedValueOnce(new Response(JSON.stringify({
+      project_id: id, project: state.project, generated_at: "2026-12-17T09:30:00Z",
+      total: 0, compared: 0, ready: 0, unresolved: 0, pending: 0, changed: 0,
+      open_blockers: 0, recovered: 0, assisted: 0, blocked: 0, outdated: 0,
+    })));
+    fireEvent.click(screen.getByText("Descargar informe HTML"));
+    if (id === "p1") {
+      await waitFor(() => expect(click).toHaveBeenCalledOnce());
+    } else {
+      expect(await screen.findByRole("alert")).toHaveTextContent("No se pudo generar");
+      expect(createObjectURL).not.toHaveBeenCalled();
+      expect(click).not.toHaveBeenCalled();
+    }
+  } finally {
+    click.mockRestore();
+  }
+});
+
+it("actualiza el destino del informe al navegar sin cambiar de fragmento", async () => {
+  history.replaceState(null, "", "/app/brain?informe=otro#relevo");
+  const fetcher = setup(data);
+  expect(fetcher).not.toHaveBeenCalled();
+  history.replaceState(null, "", "/app/brain?informe=p1#relevo");
+  fireEvent(window, new PopStateEvent("popstate"));
+  expect(await screen.findByText("Iniciar ensayo")).toBeVisible();
 });

@@ -20,15 +20,21 @@ import styles from "@/components/brain/brain.module.css";
 
 const subscribe = (fn: () => void) => {
   window.addEventListener("hashchange", fn);
-  return () => window.removeEventListener("hashchange", fn);
+  window.addEventListener("popstate", fn);
+  return () => {
+    window.removeEventListener("hashchange", fn);
+    window.removeEventListener("popstate", fn);
+  };
 };
 
 function Board({ orgId, project, token, userId }: { orgId: string; project: string; token: string; userId: string }) {
   const cache = useQueryClient();
+  const { orgs } = useActiveOrg();
+  const role = orgs?.find(item => item.id === orgId)?.role;
   const api = brainApi(token, orgId, project);
   const drills = useSyncExternalStore(subscribe, () => location.hash === "#relevo", () => false);
   const query = useQuery({
-    queryKey: ["brain", orgId, project, userId],
+    queryKey: ["brain", orgId, project, userId, role], gcTime: 0,
     queryFn: api.load, refetchOnWindowFocus: false, refetchOnMount: "always", retry: false,
   });
   const mutation = useMutation({
@@ -160,6 +166,7 @@ function Workspace() {
           return;
         }
         history.replaceState(null, "", location.pathname + "#relevo");
+        window.dispatchEvent(new Event("hashchange"));
         setActiveProject(row.key);
         setPortfolio(false);
         window.scrollTo(0, 0);
