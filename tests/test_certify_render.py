@@ -84,3 +84,19 @@ def test_pie_sin_host_configurado_no_inventa_una_url():
 def test_pie_usa_el_host_publico_cuando_esta_configurado():
     html = render_html(_CERT, "sig", public_url="https://mnemo.app")
     assert "https://mnemo.app/verify" in html
+
+
+def test_pdf_preserves_evidence_and_treats_data_as_literal_text():
+    import io
+    import pypdf
+    from src.certify.render import render_pdf
+
+    cert = {**_CERT, "disclaimer": "Revisión #text(123)", "evidence": _CERT["evidence"] * 90,
+            "identity": {**_CERT["identity"], "key_id": "test-key"}}
+    content = render_pdf(cert, "SIG==", "https://mnemo.app")
+    document = pypdf.PdfReader(io.BytesIO(content))
+    assert len(document.pages) > 1
+    text = " ".join(page.extract_text() for page in document.pages)
+    for value in ("Revisión #text(123)", "abc123", "test-key", "SIG==", "https://mnemo.app/verify"):
+        assert value in text
+    assert text.count("0.9") == 90

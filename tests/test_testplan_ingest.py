@@ -7,7 +7,7 @@ import io
 import pytest
 import pypdf
 import docx as python_docx
-from reportlab.pdfgen import canvas as rl_canvas
+import typst
 
 from src.testplan.ingest import (
     text_from_pdf,
@@ -23,12 +23,7 @@ _SIZE_CAP_BYTES = 5 * 1024 * 1024  # 5 MB — must match ingest.py constant
 
 
 def _make_pdf_bytes(text: str) -> bytes:
-    """Build a minimal single-page PDF with the given text via reportlab."""
-    buf = io.BytesIO()
-    c = rl_canvas.Canvas(buf)
-    c.drawString(72, 720, text)
-    c.save()
-    return buf.getvalue()
+    return typst.compile(b"#text(sys.inputs.body)", sys_inputs={"body": text}, ignore_system_fonts=True)
 
 
 def _make_docx_bytes(text: str) -> bytes:
@@ -150,3 +145,14 @@ class TestResolveHuFromUpload:
         data = text.encode("utf-8")
         result = resolve_hu_from_upload("hu.txt", data)
         assert text in result
+
+
+def test_pdf_late_read_error_is_a_validation_error(monkeypatch):
+    class Page:
+        def extract_text(self):
+            raise RuntimeError("internal detail")
+
+    monkeypatch.setattr(pypdf, "PdfReader", lambda stream: type("Reader", (), {"pages": [Page()]}))
+    with pytest.raises(ValueError, match="PDF no válido") as error:
+        text_from_pdf(b"fixture")
+    assert "internal detail" not in str(error.value)

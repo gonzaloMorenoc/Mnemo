@@ -1,5 +1,6 @@
 import html as _html
-from io import BytesIO
+import json
+from pathlib import Path
 from typing import Any, Dict
 
 _VERDICT_COLOR = {"apto": "#1a7f37", "apto-con-reservas": "#9a6700", "no-apto": "#cf222e",
@@ -103,10 +104,37 @@ def render_html(cert: Dict[str, Any], signature: str, public_url: str = "") -> s
 
 
 def render_pdf(cert: Dict[str, Any], signature: str, public_url: str = "") -> bytes:
-    from xhtml2pdf import pisa  # import local: solo se carga al generar PDF
-    html = render_html(cert, signature, public_url)
-    buffer = BytesIO()
-    status = pisa.CreatePDF(html, dest=buffer)
-    if status.err:
-        raise RuntimeError("No se pudo generar el PDF del certificado")
-    return buffer.getvalue()
+    """Compila solo la plantilla local. Los valores del acta son texto, nunca código."""
+    import typst
+
+    identity = cert.get("identity") or {}
+    manifest = cert.get("execution_manifest")
+    verdict = cert.get("verdict", "")
+    details = [
+        f"Proyecto {identity.get('project', '')} · commit {identity.get('commit_sha', '')}",
+        f"Run {identity.get('run_id', '')} · {identity.get('created_at', '')}",
+        f"Mnemo {identity.get('mnemo_version', '')} · modelo {identity.get('model_version', '')}",
+    ]
+    if verdict == "sin_confirmar":
+        details.append("El reporte no prueba una ejecución completa.")
+    if manifest:
+        details.append(
+            f"Ejecución: {manifest.get('total')} tests · {manifest.get('passed')} pasados · "
+            f"{manifest.get('failed')} fallidos · {manifest.get('skipped')} omitidos · "
+            f"{manifest.get('flaky', 0)} flaky · formato {manifest.get('source_format', '')}")
+    if cert.get("disclaimer"):
+        details.append(str(cert["disclaimer"]))
+    details.append("Desglose: " + ", ".join(f"{k}: {v}" for k, v in cert.get("breakdown", {}).items()))
+    if evaluation := cert.get("self_eval"):
+        cal = evaluation.get("engine_calibration") or {}
+        details.append(f"Auto-evaluación del motor · Confianza: {evaluation.get('confidence')} · "
+                       f"precisión: {cal.get('tenant_accuracy')} ({cal.get('n_corrections')} correcciones)")
+    rows = [[str(e.get(k, "")) for k in ("failure_id", "category", "confidence")] +
+            [_rule_label(e.get("rule_applied")), "sí" if e.get("requires_approval") else "no"]
+            for e in cert.get("evidence", [])]
+    template = Path(__file__).with_name("certificate.typ")
+    inputs = dict(verdict=verdict, risk="—" if verdict == "sin_confirmar" else str(cert.get("risk_score", "")),
+                  color=_VERDICT_COLOR.get(verdict, "#57606a"), details=json.dumps(details),
+                  rows=json.dumps(rows), signature=signature, key=str(identity.get("key_id") or ""),
+                  verify=public_url.rstrip("/") + "/verify" if public_url else "Verificar acta · Mnemo")
+    return typst.compile(template, root=template.parent, sys_inputs=inputs, ignore_system_fonts=True)
