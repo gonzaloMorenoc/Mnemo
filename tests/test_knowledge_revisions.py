@@ -205,6 +205,7 @@ def test_regression_isolates_project_history_and_returns_only_real_evidence(org)
 
 
 def test_project_drill_review_and_blocker_lifecycle(org):
+    from src.continuity.analysis import analysis
     from src.continuity.drills import dashboard, change, Conflict
     from src.continuity.brain_api import Start, Review, Record, Resolve, Revert
 
@@ -274,6 +275,10 @@ def test_project_drill_review_and_blocker_lifecycle(org):
         assert report["drills"][0]["metrics"] == dict(independent=1, total=2, blocked=1,
                                                        autonomy=50, minutes=6, interventions=2)
         assert report["blocker_count"] == 1
+        evidence = analysis(**owner)
+        assert "Entorno listo" not in repr(evidence) and other_id not in repr(evidence)
+        assert {c["title"]: c["independent"] for c in evidence["cards"]} == {"Entorno": 1, "Cobros": 0}
+        assert all(c["assessed"] is None for c in analysis(**qa)["cards"])
         closure = dict(action="resolve", drill_id=d["id"], task_index=1, revision=1)
         with pytest.raises(Conflict):
             change(**owner, command=Resolve(**closure, item_id=other["id"]))
@@ -283,6 +288,9 @@ def test_project_drill_review_and_blocker_lifecycle(org):
         change(**owner, command=fix)
         assert not dashboard(**owner)["blockers"]
         repo.update_item(**org, item_id=guide["id"], fields={"approach": "Cambió la solución"})
+        revised = analysis(**owner)
+        assert next(c for c in revised["cards"] if c["title"] == "Entorno")["assessed"] == 0
+        assert revised["events"][0]["fields"] == ["approach"]
         assert dashboard(**owner)["blocker_count"] == 1
         with pytest.raises(Conflict):
             change(**owner, command=fix)
@@ -461,7 +469,8 @@ def test_homonymous_projects_are_isolated(org, other_org):
     assert not graph.build_graph(**outsider)["nodes"]
     with pytest.raises(PermissionError):
         drills.portfolio(**outsider)
-    for read in (drills.dashboard, drills.executive_report):
+    from src.continuity.analysis import analysis
+    for read in (drills.dashboard, drills.executive_report, analysis):
         with pytest.raises(drills.Unavailable):
             read(**outsider, project="pagos")
 
@@ -476,6 +485,11 @@ def test_homonymous_projects_are_isolated(org, other_org):
         assert [n["label"] for n in nodes if n["type"] == "knowledge"] == [title]
         assert [s["title"] for s in drills.dashboard(**tenant, project="pagos")["sources"]] == [title]
 
+        report = analysis(**tenant, project="pagos")
+        assert [c["title"] for c in report["cards"]] == [title]
+        assert report["events"][0]["id"] == report["cards"][0]["id"]
+        assert report["team"] == (tenant == org)
+        assert report["cards"][0]["independent"] == (0 if tenant == org else None)
     with pytest.raises(PermissionError):
         drills.portfolio(**outsider)
     north = drills.dashboard(**org, project="pagos")["drills"][0]

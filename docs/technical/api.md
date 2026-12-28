@@ -465,3 +465,9 @@ Rutas del backend **sin proxy** en Next:
 - Con JWT, hoy «solo backend»: `POST /v2/triage/run/{run_id}/resolve`, `GET /v2/certificates/{run_id}/html` y `POST /v2/defects/ask`.
 
 Páginas frontend: `/verify` (pública) · `/app` · `/app/assurance` · `/app/autopilot` · `/app/brain` · `/app/calibration` · `/app/continuity` · `/app/defects` · `/app/graph` · `/app/guia` · `/app/integrations` · `/app/knowledge` · `/app/onboarding` · `/app/org` · `/app/settings` · `/app/test-plan` · `/app/verify`.
+
+### GET /v2/brain/analysis
+
+Requiere sesión, org_id y project. El proxy Next expone /api/v2/brain/analysis. Devuelve cards, events, team, truncated, partial y release en una transacción de lectura repetible. El proyecto debe estar activo y el usuario pertenecer a la organización. Devuelve 404 si no está disponible. Sin ejecuciones, release es null. Los contadores assessed e independent son null para miembros sin permisos de administración. No incluye notas ni identificadores de participantes.
+
+Se aplican los límites de la ventana de conocimiento (500 fichas, 100 ejecuciones, 20 000 resultados), 50 pruebas por ficha (more indica el resto), 200 eventos (truncated) y las primeras 100 señales de entrega (total indica el recuento completo en la muestra). No requiere migraciones ni servicios adicionales.

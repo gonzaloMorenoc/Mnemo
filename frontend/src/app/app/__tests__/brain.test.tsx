@@ -442,3 +442,32 @@ it("abre Impacto desde Project Brain y conserva el cambio al consultar el resume
   expect(screen.getByDisplayValue("Límite de pago")).toBeVisible();
   expect(fetcher).toHaveBeenCalledTimes(1);
 });
+
+it("abre análisis por proyecto, filtra la cronología y consulta con contexto y citas", async () => {
+  const fetcher = setup(data);
+  const card = { id: "p", revision: 3, title: "Pago seguro", domain: "Caja", tests: [], operations: [], assessed: 2, independent: 1 };
+  const button = await screen.findByRole("button", { name: "Análisis" });
+  fetcher.mockResolvedValueOnce(Response.json({ team: true, cards: [card], release: null,
+    events: [{ id: "p", revision: 3, fields: ["tags"], at: "2026-01-02" }] }));
+  fireEvent.click(button);
+  expect(await screen.findByText(/Sin ejecuciones\./)).toBeInTheDocument();
+  expect(fetcher).toHaveBeenLastCalledWith("/api/v2/brain/analysis?org_id=org&project=pagos+%26+env%C3%ADos", expect.anything());
+  fireEvent.click(screen.getByRole("button", { name: "Cronología" }));
+  expect(screen.getByText(/· etiquetas/)).toBeInTheDocument();
+  fireEvent.change(screen.getByRole("searchbox"), { target: { value: "ausente" } });
+  expect(screen.getByText("0 revisiones")).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "Dependencia del equipo" }));
+  expect(screen.getByText(/1 con una persona/)).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "Contratos OpenAPI" }));
+  expect(await screen.findByText("Comparar contratos")).toBeDisabled();
+  fireEvent.click(screen.getByRole("button", { name: "Copiloto QA" }));
+  fireEvent.change(screen.getByLabelText(/Contexto de la consulta/), { target: { value: "p" } });
+  fireEvent.change(screen.getByLabelText(/Qué necesitas comprobar/), { target: { value: "¿Qué pruebo?" } });
+  fetcher.mockResolvedValueOnce(Response.json({ answer: "Sin soporte", citations: [] }));
+  fireEvent.click(screen.getByText("Preguntar al copiloto"));
+  expect(await screen.findByText(/Sin fuentes verificables/)).toBeInTheDocument();
+  expect(screen.queryByText("Sin soporte")).toBeNull();
+  expect(fetcher).toHaveBeenLastCalledWith("/api/v2/knowledge/ask", expect.objectContaining({
+    body: JSON.stringify({ org_id: state.org, project: state.project, question: "¿Qué pruebo?\nCaja · Pago seguro · v3" }),
+  }));
+});

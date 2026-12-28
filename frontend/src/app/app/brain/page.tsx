@@ -13,6 +13,7 @@ import { Atlas } from "@/components/brain/Atlas";
 import { Portfolio } from "@/components/brain/Portfolio";
 import { Drills } from "@/components/brain/Drills";
 import { draftKey } from "@/components/brain/useDraft";
+import { AnalysisPanel, isSection, type Section } from "@/components/brain/AnalysisPanel";
 import { Health } from "@/components/brain/Health";
 import { RegressionPanel } from "../test-plan/RegressionPanel";
 import { Overview } from "@/components/brain/Overview";
@@ -35,6 +36,7 @@ function Board({ orgId, project, token, userId }: { orgId: string; project: stri
   const role = orgs?.find(item => item.id === orgId)?.role;
   const api = brainApi(token, orgId, project);
   const hash = useSyncExternalStore(subscribe, () => location.hash, () => "");
+  const section = isSection(hash) ? hash : null;
   const impact = hash === "#impacto";
   const drills = hash === "#relevo";
   const query = useQuery({
@@ -68,18 +70,19 @@ function Board({ orgId, project, token, userId }: { orgId: string; project: stri
     `${data.blocker_count} ${data.blocker_count === 1 ? "bloqueo" : "bloqueos"}` :
     data.drills.some(d => d.mine && d.state === "draft") ? "Borrador" : "";
   const health = hash === "#salud" && !!data.health;
-  function switchView(fragment: "" | "#relevo" | "#salud" | "#impacto") {
+  function switchView(fragment: "" | "#relevo" | "#salud" | "#impacto" | Section) {
     history.replaceState(null, "", location.pathname + location.search + fragment);
     window.dispatchEvent(new Event("hashchange"));
   }
   return (
     <>
       <div className={styles.toolbar}>
-        <button aria-pressed={!drills && !health && !impact} onClick={() => switchView("")}>Resumen</button>
+        <button aria-pressed={!drills && !health && !impact && !section} onClick={() => switchView("")}>Resumen</button>
         {data.health && <button aria-pressed={health} onClick={() => switchView("#salud")}>
           Salud <span className={styles.count}>{data.health.total}</span>
         </button>}
         <button aria-pressed={impact} onClick={() => switchView("#impacto")}>Impacto</button>
+        <button aria-pressed={!!section} onClick={() => switchView("#entrega")}>Análisis</button>
         <button aria-pressed={drills} onClick={() => switchView("#relevo")}>
           Relevo {notice && <span className={styles.count}>{notice}</span>}
         </button>
@@ -88,7 +91,7 @@ function Board({ orgId, project, token, userId }: { orgId: string; project: stri
             {data.active} {data.active === 1 ? "ficha activa" : "fichas activas"} · {new Date(query.dataUpdatedAt).toLocaleTimeString("es-ES", { hour: "2-digit", minute: "2-digit" })}
           </span>
           <button title="Actualizar panel" aria-label="Actualizar" className={styles.reload} disabled={busy}
-            onClick={() => { mutation.reset(); void query.refetch(); }}>
+            onClick={() => { mutation.reset(); void cache.invalidateQueries({ queryKey: ["brain", orgId, project, userId] }); }}>
             <RefreshCw className={query.isFetching ? "motion-safe:animate-spin" : ""} size={16} />
           </button>
         </div>
@@ -101,7 +104,9 @@ function Board({ orgId, project, token, userId }: { orgId: string; project: stri
       <div hidden={!impact}>
         <RegressionPanel orgId={orgId} project={project} token={token} initialStory="" />
       </div>
-      <div hidden={drills || health || impact}>
+      {section && <AnalysisPanel key={data.role} section={section} navigate={switchView} orgId={orgId}
+        project={project} userId={userId} token={token} readOnly={data.role === "viewer"} />}
+      <div hidden={drills || health || impact || !!section}>
         <Overview data={data} token={token} orgId={orgId} onDrill={() => {
           switchView("#relevo");
           window.scrollTo({ top: 0 });
