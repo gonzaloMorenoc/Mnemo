@@ -19,3 +19,12 @@ def test_hs256_rejects_bad_signature(monkeypatch):
     bad = pyjwt.encode({"sub": "x"}, "a-different-wrong-secret-key-32-characters", algorithm="HS256")
     with pytest.raises(HTTPException):
         SupabaseJWTVerifier().verify(bad)
+
+
+def test_expired_session_still_returns_401(monkeypatch):
+    secret = "fixture-secret-with-at-least-32-characters"
+    monkeypatch.setattr(config, "SUPABASE_JWT_SECRET", secret)
+    token = pyjwt.encode({"sub": "qa", "exp": 1}, secret, algorithm="HS256")
+    with pytest.raises(HTTPException) as exc:
+        SupabaseJWTVerifier().verify(token)
+    assert exc.value.status_code == 401
