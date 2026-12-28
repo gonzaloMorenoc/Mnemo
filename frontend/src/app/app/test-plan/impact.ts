@@ -4,6 +4,10 @@ export const states = { pass: "Aprobada", fail: "Fallida", flaky: "Intermitente"
 export const pathStates = { executed: "Con historial", declared: "Sin ejecutar", unlinked: "Sin vínculo" };
 type Candidate = RegressionReport["recommendations"][number];
 
+export function historySummary(test: Candidate) {
+  return `${test.failures} ${test.failures === 1 ? "fallo" : "fallos"} en ${test.runs} ${test.runs === 1 ? "ejecución" : "ejecuciones"}`;
+}
+
 export function reason(test: Candidate) {
   if (test.files?.length) return "El diagnóstico señala " + test.files.join(", ");
   const source = test.sources[0];
@@ -16,13 +20,13 @@ export function planText(report: RegressionReport, selected: Candidate[]) {
   // Texto plano. No interpolar la historia ni el cuerpo del diff en el documento.
   const lines = [
     "Mnemo · Plan de regresión · " + report.project,
-    selected.length + " de " + report.matched + " candidatas seleccionadas",
+    "Pruebas seleccionadas · " + selected.length + " de " + report.matched,
     "El historial es anterior al análisis. Comprueba los resultados en la nueva versión.",
   ];
   if (report.partial) lines.push("Historial parcial.");
   for (const test of selected) {
     lines.push("", "[ ] " + test.name, "    " + reason(test),
-      "    " + states[test.status] + " · " + test.failures + " fallos en " + test.runs + " ejecuciones");
+      "    " + states[test.status] + " · " + historySummary(test));
     if (test.last_run_id) lines.push("    Última ejecución · " + test.last_run_id);
     if (test.last_failure_id) lines.push("    Último fallo · " + test.last_failure_id);
     for (const source of test.sources) lines.push("    " + source.title + " · v" + source.revision + " · " + source.id);

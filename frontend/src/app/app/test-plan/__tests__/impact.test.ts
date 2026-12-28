@@ -14,6 +14,7 @@ it("exporta solo las pruebas elegidas y distingue las rutas sin verificar", () =
   };
   const plan = planText(report, [test]);
   expect(plan).toContain("[ ] testPay");
+  expect(plan).toContain("1 fallo en 2 ejecuciones");
   expect(plan).toContain("Último fallo · r1");
   expect(plan).toContain("Sin vínculo · src/tax.ts");
   expect(plan).toContain("Historial parcial");

@@ -4,7 +4,7 @@ import { ArrowUpRight, Download } from "lucide-react";
 import { ReviewSource } from "@/components/knowledge/KnowledgeInsights";
 import { Button } from "@/components/ui/button";
 import type { RegressionReport } from "@/lib/api/types";
-import { pathStates, planText, reason, states } from "./impact";
+import { historySummary, pathStates, planText, reason, states } from "./impact";
 import s from "./impact.module.css";
 
 const factors = { file: "Archivo modificado", memory: "Memoria", name: "Nombre", latest: "Último resultado", recurrence: "Fallos repetidos" };
@@ -30,7 +30,7 @@ export function ImpactPlan({ report, token, orgId }: { report: RegressionReport;
   const scope = { token, orgId, readOnly: true };
   return <section className={s.results} aria-label="Plan de regresión">
     <div className={s.row}>
-      <h3 role="status">{recommendations.length} de {report.matched} candidatas · {report.observed} pruebas observadas</h3>
+      <h3 role="status">Candidatas · {recommendations.length} de {report.matched} · Pruebas observadas · {report.observed}</h3>
       <Button size="sm" variant="outline" onClick={() => download(JSON.stringify(report, null, 2), "application/json", "mnemo-regresion.json")}>Descargar JSON</Button>
     </div>
     {report.partial && <p className={s.notice}>Historial parcial. Se alcanzó el límite de fichas, ejecuciones o resultados.</p>}
@@ -47,7 +47,7 @@ export function ImpactPlan({ report, token, orgId }: { report: RegressionReport;
         {impact.paths.map(file => <div key={file.path} className={s.file}>
           <b data-state={file.state}>{pathStates[file.state]}</b>
           <div><code>{file.path}</code>
-            <p>{file.linked ? `${file.executed} de ${file.linked} pruebas con historial de ejecución · ${file.tests.join(", ")}`
+            <p>{file.linked ? `Con historial de ejecución · ${file.executed} de ${file.linked} · ${file.tests.join(", ")}`
               : "Revisa este archivo manualmente o vincula una ficha con etiquetas path: y test:."}</p>
           </div>
         </div>)}
@@ -77,8 +77,8 @@ export function ImpactPlan({ report, token, orgId }: { report: RegressionReport;
       }} />
       <div>
         <div className={s.row}><h4>{i + 1}. {test.name}</h4><b>{test.score} pts</b></div>
-        <p>{test.relation && <strong>{test.relation === "direct" ? "Por ruta" : "Por contexto"} · </strong>}{reason(test)}</p>
-        <p><strong data-status={test.status}>{states[test.status]}</strong> · {test.failures} fallos en {test.runs} ejecuciones</p>
+        <p>{reason(test)}</p>
+        <p><strong data-status={test.status}>{states[test.status]}</strong> · {historySummary(test)}</p>
         <div className={s.row}>
           {test.last_run_id && <Run id={test.last_run_id} label={"Última ejecución" + (test.last_seen ? " · " + new Date(test.last_seen).toLocaleDateString("es-ES") : "")} />}
           {test.last_failure_id && test.last_failure_id !== test.last_run_id && <Run id={test.last_failure_id} label="Último fallo" />}
@@ -95,6 +95,6 @@ export function ImpactPlan({ report, token, orgId }: { report: RegressionReport;
         </details>
       </div>
     </li>)}</ol>
-    <p className={s.hint}>Los puntos ordenan la revisión. Solo puntúa la ficha de mayor peso. Hasta 500 fichas, 100 ejecuciones y 20.000 resultados. El JSON contiene el análisis completo devuelto, el plan incluye las pruebas seleccionadas.</p>
+    <p className={s.hint}>Los puntos ordenan la revisión. Solo puntúa la ficha de mayor peso. Hasta 500 fichas, 100 ejecuciones y 20.000 resultados. El JSON incluye todas las candidatas devueltas. El plan incluye las seleccionadas.</p>
   </section>;
 }
