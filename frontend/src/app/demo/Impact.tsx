@@ -22,10 +22,10 @@ function sampleReport(scenario: Scenario): ExecutiveReport {
 }
 
 type Props = {
-  scenario: Scenario; answer?: number; onRun: (id: string) => void; onRetry: () => void;
+  scenario: Scenario; onAnalysis: () => void; answer?: number; onRun: (id: string) => void; onRetry: () => void;
 };
 
-export function Impact({ scenario, answer, onRun, onRetry }: Props) {
+export function Impact({ scenario, answer, onRun, onRetry, onAnalysis }: Props) {
   const { initialRun, correctedRun, families, runs, correct, answers } = scenario;
   const mobile = runs.find(r => r.project === 1 && r.incomplete);
   const report = sampleReport(scenario);
@@ -68,6 +68,11 @@ export function Impact({ scenario, answer, onRun, onRetry }: Props) {
       </dl>
       <button onClick={() => downloadReport(reportHtml(report, location.origin, true),
         "mnemo-ejemplo-" + scenario.slug + ".html")}><Download size={16}/> Descargar informe de ejemplo (HTML)</button>
+    </section>
+    <section className={s.questions}>
+      <h2>¿Publicarías también la versión móvil?</h2>
+      <p>Compara las entregas, revisa el próximo contrato OpenAPI y prepara el relevo con el copiloto.</p>
+      <button className={s.primary} onClick={onAnalysis}>Explorar el análisis del caso <ArrowUpRight size={16}/></button>
     </section>
     <div className={s.cases} role="group" aria-label="Explorar otro caso">
       {scenarios.filter(item => item.slug !== scenario.slug).map(item =>

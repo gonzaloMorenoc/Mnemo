@@ -62,3 +62,6 @@
 .team dd { font: 550 36px/1.2 var(--font-editorial), Georgia, serif; color: var(--primary); }
 .team button { display: inline-flex; gap: 8px; align-items: center; min-height: 44px; color: var(--primary); font-weight: 700; text-align: left; }
 .team button:hover { text-decoration: underline; }
+@media (max-width:760px) {
+  .demo nav button:last-child { grid-column: 1 / -1; border-top: 1px solid #d5deed; }
+}

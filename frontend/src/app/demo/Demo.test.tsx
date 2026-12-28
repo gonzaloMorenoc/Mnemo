@@ -67,7 +67,7 @@ it("cambia de proyecto sin mezclar preguntas ni fuentes", () => {
   expect(screen.getByText(/Fuente · Entorno/)).toBeVisible();
 });
 
-it.each(["ejecucion/W-999", "defecto/35", "defecto/0/extra", "grafo/1", "desconocido"])(
+it.each(["analisis/desconocido", "analisis/equipo/extra", "ejecucion/W-999", "defecto/35", "defecto/0/extra", "grafo/1", "desconocido"])(
   "detecta el enlace inválido #%s sin inventar una selección", async hash => {
     window.history.replaceState(null, "", "/demo#" + hash);
     render(<Demo />);
@@ -131,5 +131,45 @@ it("distingue la decisión equivocada del ejemplo del equipo y permite repetir",
   expect(screen.getByText(/Tu respuesta no modifica/)).toBeVisible();
   fireEvent.click(screen.getByText("Volver a practicar"));
   expect(await screen.findByText(/Elige una acción/)).toBeVisible();
+  expect(fetch).not.toHaveBeenCalled();
+});
+
+it.each([
+  ["comercio", "idempotencyKey", "retryAfterTimeout", "W-218"],
+  ["banca", "reservationId", "atomicReservation", "B-413"],
+  ["seguros", "claimId", "oneDeductiblePerClaim", "S-807"],
+])("analiza %s sin sesión, mantiene el plan al navegar y lo borra al reiniciar", async (slug, field, test, run) => {
+  window.history.replaceState(null, "", "/demo#" + slug + "/analisis");
+  render(<Demo />);
+  fireEvent.click(screen.getByText("Las dos versiones"));
+  expect(screen.getByRole("status")).toHaveTextContent("Revisa la evidencia");
+  fireEvent.click(screen.getByText("Solo la web corregida"));
+  expect(screen.getByRole("status")).toHaveTextContent("Decisión respaldada");
+  fireEvent.click(screen.getByText("Analizar el siguiente cambio"));
+  fireEvent.click(await screen.findByText("Comparar contratos"));
+  expect(screen.getByRole("status")).toHaveTextContent(field);
+  expect(screen.getByRole("status")).toHaveTextContent("Operación eliminada");
+  fireEvent.click(screen.getByRole("checkbox", { name: new RegExp(test) }));
+  fireEvent.click(screen.getByText("Cronología"));
+  expect(await screen.findByText("Falta evidencia en móvil")).toBeVisible();
+  fireEvent.click(screen.getByText("Comprobar el relevo →"));
+  fireEvent.click(await screen.findByText("Técnico"));
+  fireEvent.click(screen.getByRole("article").querySelectorAll("button")[1]);
+  expect(screen.getByText("Refuerzo recomendado")).toBeVisible();
+  fireEvent.click(screen.getByRole("article").querySelectorAll("button")[0]);
+  expect(screen.getByText("Práctica completada")).toBeVisible();
+  fireEvent.click(screen.getByText("Consultar al copiloto →"));
+  fireEvent.click(await screen.findByText("¿Qué demuestra la corrección web?"));
+  fireEvent.click(screen.getByText("Fuente · " + run + " ↗"));
+  expect(await screen.findByText("Regresión superada")).toBeVisible();
+  fireEvent.click(screen.getByText("Análisis"));
+  fireEvent.click(await screen.findByText("OpenAPI"));
+  expect(await screen.findByText("Plan de regresión · 1 de 3")).toBeVisible();
+  fireEvent.click(screen.getByText("Reiniciar demo"));
+  fireEvent.click(await screen.findByText("Analizar la entrega"));
+  expect(await screen.findByText("Las dos versiones")).toHaveAttribute("aria-pressed", "false");
+  fireEvent.click(screen.getByText("OpenAPI"));
+  fireEvent.click(await screen.findByText("Comparar contratos"));
+  expect(screen.getByText("Plan de regresión · 0 de 3")).toBeVisible();
   expect(fetch).not.toHaveBeenCalled();
 });
