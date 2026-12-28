@@ -531,7 +531,14 @@ export interface KnowledgeInsightsReport {
   })[];
 }
 
+export type PathEvidence = "executed" | "declared" | "unlinked";
+
 export interface RegressionReport {
+  impact?: {
+    total: number; direct: number; failing: number; unverified: number;
+    counts: Record<PathEvidence, number>;
+    paths: { path: string; state: PathEvidence; linked: number; executed: number; tests: string[] }[];
+  };
   project: string;
   partial: boolean;
   observed: number;
@@ -541,6 +548,10 @@ export interface RegressionReport {
   recommendations: {
     name: string;
     score: number;
+    relation?: "direct" | "context";
+    files?: string[];
+    executed?: boolean;
+    last_failure_id?: string | null;
     matches: string[];
     weights: { file: number; memory: number; name: number; latest: number; recurrence: number };
     sources: (KnowledgeReference & {

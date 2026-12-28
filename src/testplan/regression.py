@@ -61,9 +61,24 @@ def _change(changes):
     paths, lines = set(), []
     raw = changes.splitlines()
     diff = any(line.startswith(("diff --git ", "@@ ", "+++ ", "--- ")) for line in raw)
+    old_left = new_left = 0
     for line in raw:
+        if line.startswith("@@ "):
+            hunk = re.match(r"@@ -[0-9]+(?:,([0-9]{1,9}))? \+[0-9]+(?:,([0-9]{1,9}))? @@", line)
+            old_left, new_left = map(int, hunk.groups("1")) if hunk else (len(raw), len(raw))
+            continue
         if line.startswith("diff --git "):
+            old_left = new_left = 0
             names = _header_paths(line.removeprefix("diff --git "))
+        elif (old_left or new_left) and line.startswith(("+", "-", " ")):
+            # Los prefijos +++ y --- dentro del bloque también pueden ser código.
+            if not line.startswith("+"):
+                old_left = max(0, old_left - 1)
+            if not line.startswith("-"):
+                new_left = max(0, new_left - 1)
+            if not line.startswith(" "):
+                lines.append(line[1:])
+            continue
         elif line.startswith(("rename from ", "rename to ", "copy from ", "copy to ")):
             names = (_git_path(line.split(" ", 2)[2]),)
         elif line.startswith(("+++ ", "--- ")):
@@ -80,9 +95,13 @@ def _change(changes):
     return paths, _terms(" ".join([*paths, *lines]))
 
 
+def _files(tags):
+    return {t[5:].strip().replace("\\", "/").removeprefix("./") for t in tags if t.startswith("path:")}
+
+
 def _match(item, terms, paths):
     tags = item.get("tags") or []
-    files = {t[5:].strip().removeprefix("./") for t in tags if t.startswith("path:")}
+    files = _files(tags)
     if paths & files:
         return "path", sorted(paths & files)[:3]
     meta = [item["title"], item.get("domain") or "", *(t for t in tags if not t.startswith(("test:", "path:")))]
@@ -98,7 +117,11 @@ def recommend(items, results, *, project, story="", changes="", limit=10, partia
     paths, terms = _change(changes)
     terms |= _terms(story)
     history, families = defaultdict(dict), defaultdict(set)
-    direct = set()
+    direct = defaultdict(set)
+    # Solo una coincidencia exacta puede justificar una relación por archivo.
+    # Los nombres y términos comunes no cubren rutas desconocidas.
+    path_tests = defaultdict(set)
+    executed = set()
     for result in results:
         name, run = result["test_name"], result["run_id"]
         old = history[name].get(run)
@@ -106,8 +129,12 @@ def recommend(items, results, *, project, story="", changes="", limit=10, partia
             history[name][run] = result
         if result.get("family_id"):
             families[result["family_id"]].add(name)
-        if result.get("file") and result["file"].replace("\\", "/").removeprefix("./") in paths:
-            direct.add(name)
+        path = (result.get("file") or "").replace("\\", "/").removeprefix("./")
+        if path in paths:
+            direct[name].add(path)
+            path_tests[path].add(name)
+        if result["status"] != "skipped":
+            executed.add(name)
 
     links, family_links = defaultdict(list), defaultdict(list)
     unmatched = []
@@ -123,6 +150,10 @@ def recommend(items, results, *, project, story="", changes="", limit=10, partia
         if item.get("project") is None:
             explicit.intersection_update(history)
         fid = item.get("defect_family_id")
+        if rule == "path":
+            for path in paths & _files(item.get("tags") or []):
+                path_tests[path].update(explicit)
+                path_tests[path].update(families.get(fid, ()))
         if not explicit and not families.get(fid):
             unmatched.append(_ref(item))
             continue
@@ -161,12 +192,30 @@ def recommend(items, results, *, project, story="", changes="", limit=10, partia
                    "name": min(36, 18 * len(words)),
                    "latest": {"fail": 15, "flaky": 8, "skipped": 4}.get(status, 0),
                    "recurrence": min(10, max(0, failures - 1) * 2)}
-        ranked.append({"name": name, "score": sum(weights.values()), "weights": weights,
+        last_failure = next((r["run_id"] for r in runs if r["status"] == "fail"), None)
+        relation = "direct" if name in direct or any(s["rule"] == "path" for s in sources) else "context"
+        ranked.append({"relation": relation, "files": sorted(direct.get(name, ()))[:3],
+                       "last_failure_id": last_failure, "executed": name in executed,
+                       "name": name, "score": sum(weights.values()), "weights": weights,
                        "matches": words, "sources": sources[:3], "runs": len(runs),
                        "failures": failures, "status": status, "observed": bool(runs),
                        "last_run_id": latest["run_id"] if latest else None,
                        "last_seen": latest["ran_at"] if latest else None})
     ranked.sort(key=lambda r: (-r["score"], r["name"]))
-    return {"project": project, "partial": partial, "observed": len(history),
+    affected = []
+    counts = {"unlinked": 0, "declared": 0, "executed": 0}
+    for path in sorted(paths):
+        tests = path_tests.get(path, set())
+        seen = tests & executed
+        state = "executed" if seen else "declared" if tests else "unlinked"
+        counts[state] += 1
+        affected.append(dict(path=path, state=state, tests=sorted(seen)[:3] or sorted(tests)[:3],
+                             linked=len(tests), executed=len(seen)))
+    affected.sort(key=lambda row: {"unlinked": 0, "declared": 1, "executed": 2}[row["state"]])
+    impact = dict(paths=affected[:100], counts=counts, total=len(paths),
+                  direct=sum(r["relation"] == "direct" for r in ranked),
+                  failing=sum(r["status"] == "fail" for r in ranked),
+                  unverified=sum(not r["executed"] for r in ranked))
+    return {"project": project, "impact": impact, "partial": partial, "observed": len(history),
             "matched": len(ranked), "recommendations": ranked[:limit],
             "unlinked": unmatched[:10], "unlinked_count": len(unmatched)}

@@ -369,6 +369,10 @@ La integración Xray vive en `org_integrations` con `provider='xray'` (migració
 
 ### Priorizar regresión
 
+**QA Impact Analysis** está disponible también en **Project Brain → Impacto** (`/app/brain#impacto`). La respuesta añade `impact` con los totales antes del límite de recomendaciones. `direct` cuenta candidatas con coincidencia de ruta en un diagnóstico o en una ficha vinculada. El resto coincide por contexto. `failing` y `unverified` cuentan respectivamente pruebas cuyo último resultado es un fallo y pruebas sin ejecución efectiva. Una omisión por sí sola no acredita ejecución.
+
+`impact.counts` clasifica las rutas normalizadas y distintas. `unlinked` indica ausencia de relación exacta, `declared` una relación sin ejecución efectiva y `executed` al menos una prueba vinculada con historial no omitido. `impact.paths` detalla hasta 100 rutas, empezando por las que necesitan revisión manual, con hasta tres pruebas de ejemplo. Las candidatas añaden `relation`, `files`, `executed` y `last_failure_id`. La interfaz permite comparar el último resultado con un fallo anterior y exportar la selección en texto plano. Tanto el plan como el JSON pueden incluir rutas del repositorio y títulos de fichas. Revisa su contenido antes de compartirlos.
+
 Selecciona un proyecto y abre **Plan de pruebas → Priorizar regresión**. El primer acceso copia la historia introducida en modo texto. Puedes combinarla con rutas relativas al repositorio, una por línea, o pegar un diff unificado. El servidor analiza texto, sin ejecutar el código, persistir el diff en la memoria ni enviarlo a un modelo.
 
 ```json

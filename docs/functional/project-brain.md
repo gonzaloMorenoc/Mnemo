@@ -18,6 +18,18 @@ Los fallos recientes posteriores al cambio, las contradicciones posibles y las �
 
 El análisis considera hasta 500 fichas activas del proyecto, 100 ejecuciones y 20.000 resultados. Excluye contactos, datos de prueba y fichas compartidas con toda la organización. Si el panel avisa de una muestra parcial, comprueba los datos fuera de esa muestra antes de decidir. Se muestran hasta 40 hallazgos por categoría y cuatro fichas de ejemplo por dominio.
 
+## QA Impact Analysis · Decidir qué volver a probar
+
+En **Project Brain → Impacto**, escribe una historia, pega una lista de rutas o un diff de Git, o combina ambas entradas. Evita credenciales y datos personales. Pulsa **Recomendar pruebas**.
+
+Por ejemplo, vincula una ficha del proyecto a `path:src/pay.ts` y `test:card`. Analiza las rutas `src/pay.ts` y `src/tax.ts`, una por línea. Si el historial contiene una ejecución de `card`, comprueba el vínculo de la primera ruta y abre la evidencia. La segunda queda para revisión manual si solo hay coincidencias por nombre. Los vínculos son históricos y no verifican que la nueva versión funcione.
+
+1. Revisa primero las rutas **Sin vínculo** y **Sin ejecutar**. Añade pruebas o documentación donde falten. Un cambio exclusivamente funcional se analiza por contexto sin inventar archivos.
+2. Abre los fundamentos de cada recomendación y contrasta sus fichas, el último resultado y el fallo anterior cuando exista.
+3. Ajusta la selección y pulsa **Descargar plan**. El texto incluye una lista de comprobación y los archivos del análisis. **Descargar JSON** conserva todas las recomendaciones devueltas, incluso las desmarcadas.
+
+No se ejecutan pruebas ni se calcula un grafo de dependencias del código. El límite de candidatas controla qué pruebas puedes seleccionar, mientras que los totales corresponden al análisis previo al límite.
+
 ## Revisar la cartera de una organización
 
 En **Project Brain → Ver cartera**, un propietario o administrador puede consultar los proyectos activos de la organización seleccionada. Cambiar de cliente cierra la vista. Para comparar, filtra por nombre o clave y pulsa el título de una columna. Otra pulsación invierte el orden. Las filas sin datos quedan al final.

@@ -431,3 +431,14 @@ it("no interpreta la ausencia de fichas como buena salud ni ofrece crear fichas 
   expect(await screen.findByText(/Aún no hay fichas activas/)).toBeVisible();
   expect(screen.queryByRole("link", { name: "Documentar el proyecto" })).toBeNull();
 });
+
+it("abre Impacto desde Project Brain y conserva el cambio al consultar el resumen", async () => {
+  const fetcher = setup(data);
+  fireEvent.click(await screen.findByRole("button", { name: "Impacto" }));
+  expect(location.hash).toBe("#impacto");
+  fireEvent.change(screen.getByLabelText("Historia o cambio funcional"), { target: { value: "Límite de pago" } });
+  fireEvent.click(screen.getByRole("button", { name: "Resumen" }));
+  fireEvent.click(screen.getByRole("button", { name: "Impacto" }));
+  expect(screen.getByDisplayValue("Límite de pago")).toBeVisible();
+  expect(fetcher).toHaveBeenCalledTimes(1);
+});
