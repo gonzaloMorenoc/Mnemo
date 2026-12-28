@@ -17,7 +17,9 @@ Evaluación del motor: #text(fill: rgb(data.color), size: 14pt, weight: "bold", 
   stroke: 0.5pt + rgb("#cbd5e1"), inset: 5pt,
   fill: (_, y) => if y == 0 { rgb("#e9efff") },
   table.header([ID de fallo], [Categoría], [Confianza], [Regla], [Requiere aprobación]),
-  ..rows.flatten().map(v => text(size: 9pt, v)),
+  ..rows.flatten().map(v =>
+    text(size: 9pt, hyphenate: false,
+      v.replace(regex("\\S{12,}"), m => m.text.replace(regex("\\S{10}"), part => part.text + "\u{200b}")))),
 )
 == Firma (Ed25519)
 #block(fill: rgb("#f6f8fa"), width: 100%, inset: 8pt, raw(data.signature))
