@@ -53,7 +53,7 @@
 .secondary:hover, .reload:hover { background: #e8eefb; }
 .link { color: var(--cobalt); min-height: 32px; text-align: left; }
 .link:hover { text-decoration: underline; text-underline-offset: 4px; }
-.toolbar { border-bottom: 1px solid #cdd5e1; margin-bottom: 22px; gap: 26px; }
+.toolbar { flex-wrap: wrap; border-bottom: 1px solid #cdd5e1; margin-bottom: 22px; gap: 26px; }
 .toolbar > button {
   position: relative;
   min-height: 48px;

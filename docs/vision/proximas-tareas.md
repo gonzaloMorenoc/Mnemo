@@ -58,3 +58,7 @@ Partir del [flujo actual de Project Brain](../functional/project-brain.md). Ya e
 4. Revisar los resultados con el responsable de QA. Si necesita justificar el relevo ante el cliente, seguir con M09. Si gestiona varios proyectos, priorizar M12. Reservar M03 y M04 para la siguiente actualización pública.
 
 No fijar un objetivo porcentual hasta tener una línea base. Registrar también las tareas que no se pudieron repetir y el motivo.
+
+## Seguimiento de funcionalidades · 28 de diciembre
+
+Knowledge Health y QA Impact Analysis están integradas. El onboarding inteligente se revisa en la PR #162. M13, Knowledge Timeline, Bus Factor Analysis, Release Intelligence y QA Copilot se han implementado en la rama codex/brain-intelligence. Véanse el [alcance y los límites](../functional/project-brain.md#análisis-del-proyecto). La validación con una consultora y la elección de licencia siguen pendientes de decisión.

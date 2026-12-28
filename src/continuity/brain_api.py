@@ -137,3 +137,10 @@ def record(command: Annotated[Start | Practice | Revert | Record | Review | Reso
            user: AuthenticatedUser = Depends(get_current_user)):
     confirmation = _execute(drills.change, org_id=str(org_id), project=project, user_id=user.user_id, command=command)
     return {"ok": True, **(confirmation or {})}
+
+
+@router.get("/analysis")
+def project_analysis(org_id: UUID, project: str = Query(min_length=1, max_length=300),
+                     user: AuthenticatedUser = Depends(get_current_user)):
+    from src.continuity.analysis import analysis
+    return _execute(analysis, org_id=str(org_id), project=project, user_id=user.user_id)

@@ -34,3 +34,6 @@
   .entry summary { grid-template-columns:42px minmax(0,1fr) 18px; gap:8px; }
   .body { margin-left:0; }
 }
+.action[data-verdict="stop"] { background:#fff1ed; border-color:#b33123; }
+.action[data-verdict="stop"] h3 { color:#942c1c; }
+.action[data-verdict="review"] { background:#fff7e5; border-color:#915309; }
